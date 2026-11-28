@@ -1,0 +1,27 @@
+name: BLA tooling
+
+on:
+  pull_request:
+    paths:
+      - "tools/bla/**"
+      - ".blarc"
+      - ".codex/config.toml"
+      - ".github/workflows/bla-tooling.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tooling:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tools/bla/package-lock.json
+      - run: npm --prefix tools/bla ci --ignore-scripts
+      - run: npm --prefix tools/bla test

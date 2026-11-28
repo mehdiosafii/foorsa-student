@@ -1,0 +1,6 @@
+# Project-local BLA MCP; Node.js 24+ is required.
+# Release commands and coverage: tools/bla/README.md
+[mcp_servers.bla]
+command = "npx"
+args = ["-y", "bla-agents@3.6.1", "mcp"]
+startup_timeout_sec = 60

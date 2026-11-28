@@ -1,0 +1,15 @@
+{
+  "name": "project-bla-tooling",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Isolated, opt-in BLA release protection tooling",
+  "engines": { "node": ">=24.0.0" },
+  "scripts": {
+    "test": "node --test self-check.cjs",
+    "build": "node run.cjs build",
+    "audit": "node run.cjs audit",
+    "plan": "node run.cjs plan",
+    "doctor": "node run.cjs doctor"
+  },
+  "dependencies": { "bla-agents": "3.6.1" }
+}
