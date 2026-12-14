@@ -3,7 +3,7 @@
 
   python3 tool/make_icons.py
 
-- store/app-icon-1024.png: the white Foorsa mark on navy, the iPhone, iPad
+- store/app-icon-1024.png: the Foorsa logo (navy mark in a navy ring) on white, the iPhone, iPad
   and Android icon (no transparency: Apple refuses an icon with alpha).
 - store/app-icon-maskable-1024.png: the same with more room round the mark,
   for Android's adaptive icon and the web app's maskable icon, which crop a
@@ -53,13 +53,16 @@ def android():
         folder = res / f'mipmap-{density}'
         folder.mkdir(parents=True, exist_ok=True)
         ICON.resize((px, px), Image.LANCZOS).save(folder / 'ic_launcher.png')
-        # Adaptive icon foreground: 108dp with the mark in the middle 72dp.
+        # Adaptive icon foreground: the maskable icon at 108dp (its logo sits in the
+        # safe 72dp middle), on the white background below.
         fg_px = px * 108 // 48
+        MASKABLE.resize((fg_px, fg_px), Image.LANCZOS).save(folder / 'ic_launcher_foreground.png')
+        # Themed (monochrome) icons: the mark alone, which Android tints.
         mark = MARK.copy()
         mark.thumbnail((round(fg_px * 0.42), round(fg_px * 0.42)), Image.LANCZOS)
-        fg = Image.new('RGBA', (fg_px, fg_px), (0, 0, 0, 0))
-        fg.alpha_composite(mark, ((fg_px - mark.width) // 2, (fg_px - mark.height) // 2))
-        fg.save(folder / 'ic_launcher_foreground.png')
+        mono = Image.new('RGBA', (fg_px, fg_px), (0, 0, 0, 0))
+        mono.alpha_composite(mark, ((fg_px - mark.width) // 2, (fg_px - mark.height) // 2))
+        mono.save(folder / 'ic_launcher_monochrome.png')
     anydpi = res / 'mipmap-anydpi-v26'
     anydpi.mkdir(parents=True, exist_ok=True)
     (anydpi / 'ic_launcher.xml').write_text(
@@ -67,13 +70,13 @@ def android():
         '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
         '    <background android:drawable="@color/ic_launcher_background"/>\n'
         '    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n'
-        '    <monochrome android:drawable="@mipmap/ic_launcher_foreground"/>\n'
+        '    <monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>\n'
         '</adaptive-icon>\n')
     values = res / 'values'
     values.mkdir(parents=True, exist_ok=True)
     (values / 'colors.xml').write_text(
         '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
-        '    <color name="ic_launcher_background">#041229</color>\n'
+        '    <color name="ic_launcher_background">#FFFFFF</color>\n'
         '    <color name="launch_background">#041229</color>\n'
         '</resources>\n')
     # The launch screen's mark.

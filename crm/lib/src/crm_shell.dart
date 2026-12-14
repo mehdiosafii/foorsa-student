@@ -9,7 +9,9 @@
 /// - Google and passkey sign-in go through the phone's browser
 ///   (browser_sign_in.dart).
 /// - Notifications open the page they are about (push.dart).
-/// - The status bar takes the colour the CRM reports (FoorsaShellTheme).
+/// - The status bar takes the colour the CRM reports (FoorsaShellTheme): the
+///   colour at the top of the page on screen.
+/// - The first launch asks for every permission up front (permissions_setup.dart).
 library;
 
 import 'dart:async';
@@ -26,6 +28,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'browser_sign_in.dart';
 import 'config.dart';
 import 'downloads.dart';
+import 'permissions_setup.dart';
 import 'push.dart';
 
 /// A CRM path from a notification, as a full address; anything that is not
@@ -119,6 +122,20 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
     _loaderLimit = Timer(const Duration(seconds: 12), () {
       if (mounted && !_firstLoadDone) setState(() => _firstLoadDone = true);
     });
+    _applyStatusBar();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _askPermissionsOnce());
+  }
+
+  /// The first launch asks for everything the app needs (permissions_setup.dart).
+  Future<void> _askPermissionsOnce() async {
+    if (await PermissionsSetup.done() || !mounted) return;
+    final items = await PermissionsSetup.items();
+    final biometric = await PermissionsSetup.biometricKind();
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => PermissionsSetupPage(items: items, biometricName: biometric ?? 'Face ID'),
+    ));
     _applyStatusBar();
   }
 

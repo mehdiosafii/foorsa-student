@@ -42,10 +42,15 @@ post_install do |installer|
     target.build_configurations.each do |config|
       config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
       # permission_handler compiles every permission out unless enabled here.
-      # On iPhone and iPad the web view asks for the camera, the microphone
-      # and the location itself (WebKit); the app only asks Android through
-      # permission_handler, so nothing is enabled and no unused API is linked.
+      # The first screen (lib/src/permissions_setup.dart) asks for these four
+      # up front, so calls, scans and check-ins never wait on a prompt.
       config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= ['$(inherited)']
+      config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] += [
+        'PERMISSION_CAMERA=1',
+        'PERMISSION_MICROPHONE=1',
+        'PERMISSION_LOCATION_WHENINUSE=1',
+        'PERMISSION_NOTIFICATIONS=1',
+      ]
     end
   end
 end
