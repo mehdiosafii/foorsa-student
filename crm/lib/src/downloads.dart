@@ -16,13 +16,14 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
-/// Read in the page before the CRM's own code: it keeps each blob the page
-/// makes for a minute (pages often revoke a blob link the moment they have
-/// clicked it), and sends blob and data links to the app instead of letting
+/// An export captures its Blob synchronously at click time. Other previews
+/// can release their backing storage as soon as the CRM revokes their URLs.
+/// The script sends blob and data links to the app instead of letting
 /// the web view try to open them. `print()` is sent to the app's printer.
 const String downloadBridgeScript = r'''
 (function () {
@@ -40,7 +41,8 @@ const String downloadBridgeScript = r'''
     return url;
   };
   URL.revokeObjectURL = function (url) {
-    setTimeout(function () { blobs.delete(url); try { revoke.call(URL, url); } catch (e) {} }, 60000);
+    blobs.delete(String(url));
+    return revoke.call(URL, url);
   };
   function blobFor(url) {
     var kept = blobs.get(url);
@@ -143,16 +145,24 @@ Future<File> freshFile(Directory dir, String name) async {
   return File('${dir.path}/$stem ${DateTime.now().millisecondsSinceEpoch}$ext');
 }
 
+/// Keep large PDF and spreadsheet decoding off the Flutter UI isolate.
+List<int> decodeDownload(String dataUrl) {
+  final comma = dataUrl.indexOf(',');
+  final payload = dataUrl.substring(comma + 1);
+  return dataUrl.substring(0, comma).contains(';base64')
+      ? base64.decode(payload)
+      : utf8.encode(Uri.decodeComponent(payload));
+}
+
 /// Saves a `data:` URL the page read from a blob, and opens it.
 Future<File?> saveDataUrl(String dataUrl, String? name, String mime) async {
   final comma = dataUrl.indexOf(',');
   if (!dataUrl.startsWith('data:') || comma < 0) return null;
   final header = dataUrl.substring(5, comma);
   final type = mime.isNotEmpty ? mime : header.split(';').first;
-  final payload = dataUrl.substring(comma + 1);
-  final bytes = header.contains(';base64')
-      ? base64.decode(payload)
-      : utf8.encode(Uri.decodeComponent(payload));
+  final bytes = dataUrl.length > 256 * 1024
+      ? await compute(decodeDownload, dataUrl)
+      : decodeDownload(dataUrl);
   final file = await freshFile(await downloadsFolder(), safeFileName(name, mime: type));
   await file.writeAsBytes(bytes, flush: true);
   await OpenFilex.open(file.path);
