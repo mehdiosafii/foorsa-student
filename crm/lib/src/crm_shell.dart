@@ -18,6 +18,8 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show Factory;
+import 'package:flutter/gestures.dart' show EagerGestureRecognizer, OneSequenceGestureRecognizer;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -85,6 +87,28 @@ Color? parseCssColor(String css) {
   return null;
 }
 
+/// The activity already draws with the GPU. In this repository's Android
+/// plugin the extra hardware layer copies the full window on each frame.
+/// Give the page the touch sequence immediately, including long press/paste.
+Set<Factory<OneSequenceGestureRecognizer>> get _webGestures => {
+  Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+};
+
+/// A cancelled navigation or a download is not a network failure.
+bool crmLoadFailed({required bool ios, required int? code, required String description}) =>
+    ios ? code != -999 && code != 102 && code != 204 : !description.contains('ERR_ABORTED');
+
+/// Only restore a staff page. Never replay a callback, a one-time sign-in
+/// code, a POST result, or a token from the address after a renderer dies.
+Uri? recoverableCrmPage(Uri? url) {
+  final base = Uri.parse(CrmConfig.baseUrl);
+  if (url == null || url.scheme != base.scheme || url.host != base.host ||
+      url.port != base.port || url.userInfo.isNotEmpty) return null;
+  final first = url.pathSegments.isEmpty ? '' : url.pathSegments.first;
+  if (const {'api', 'auth', 'native-sign-in', 'contract', 'authorization', 'onboarding', 'intake', 'application-form'}.contains(first)) return null;
+  return base.replace(path: url.path);
+}
+
 class CrmShell extends StatefulWidget {
   const CrmShell({super.key, this.initialRoute});
 
@@ -101,6 +125,11 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
   bool _firstLoadDone = false;
   bool _offline = false;
   int _generation = 0;
+  bool _failedLoad = false;
+  Uri? _pendingRoute;
+  Uri? _lastPage;
+  final _restarts = <DateTime>[];
+  bool _recoveryPaused = false;
   PackageInfo? _package;
   Timer? _loaderLimit;
   bool _signingIn = false;
@@ -118,19 +147,29 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
       if (mounted) setState(() => _package = p);
     }).catchError((_) {});
     CrmPush.instance.onOpen = _openRoute;
-    // Never more than this on the loading screen, whatever the network.
-    _loaderLimit = Timer(const Duration(seconds: 12), () {
-      if (mounted && !_firstLoadDone) setState(() => _firstLoadDone = true);
-    });
+    unawaited(CrmPush.instance.start().then((route) {
+      if (mounted && route != null) _openRoute(route);
+    }));
+    _watchStartup();
     _applyStatusBar();
     WidgetsBinding.instance.addPostFrameCallback((_) => _askPermissionsOnce());
+  }
+
+  void _watchStartup() {
+    _loaderLimit?.cancel();
+    _loaderLimit = Timer(const Duration(seconds: 15), () {
+      // A hung first navigation used to leave a blank web view with no way out.
+      if (!mounted || _firstLoadDone) return;
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+      setState(() => _offline = true);
+    });
   }
 
   /// The first launch asks for everything the app needs (permissions_setup.dart).
   Future<void> _askPermissionsOnce() async {
     if (await PermissionsSetup.done() || !mounted) return;
-    final items = await PermissionsSetup.items();
     final biometric = await PermissionsSetup.biometricKind();
+    final items = PermissionsSetup.items(biometric);
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(
       fullscreenDialog: true,
@@ -150,7 +189,11 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
   void _openRoute(String route) {
     final target = crmAddressFor(route);
     final c = _controller;
-    if (target == null || c == null) return;
+    if (target == null || !mounted) return;
+    if (c == null) {
+      _pendingRoute = target;
+      return;
+    }
     c.loadUrl(urlRequest: URLRequest(url: WebUri(target.toString())));
   }
 
@@ -173,6 +216,7 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
   }
 
   void _say(String text) {
+    if (!mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.hideCurrentSnackBar();
     messenger?.showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 3)));
@@ -331,25 +375,61 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
     }
   }
 
-  void _loaded() {
+  void _loaded(InAppWebViewController controller) {
+    // Android also calls onLoadStop for failed loads. Keep Retry visible.
+    if (!mounted || controller != _controller || _failedLoad) return;
+    _loaderLimit?.cancel();
     if (_firstLoadDone && !_offline) return;
-    if (!mounted) return;
     setState(() {
       _firstLoadDone = true;
       _offline = false;
     });
   }
 
-  Future<void> _retry() async {
-    setState(() => _offline = false);
-    final c = _controller;
-    if (c == null) {
-      setState(() => _generation++);
+  void _rendererGone(InAppWebViewController controller) {
+    if (!mounted || controller != _controller) return;
+    _controller = null;
+    final now = DateTime.now();
+    _restarts.removeWhere((at) => now.difference(at) > const Duration(minutes: 2));
+    if (_restarts.length >= 3) {
+      _recoveryPaused = true;
+      _loaderLimit?.cancel();
+      setState(() => _offline = true);
       return;
     }
-    final current = await c.getUrl();
-    final target = (current != null && CrmConfig.isCrm(current)) ? current : WebUri(_startAddress.toString());
-    await c.loadUrl(urlRequest: URLRequest(url: target));
+    _restarts.add(now);
+    _rebuildView();
+  }
+
+  void _rebuildView() {
+    setState(() {
+      _generation++;
+      _firstLoadDone = _failedLoad = _offline = false;
+    });
+    _watchStartup();
+  }
+
+  Future<void> _retry() async {
+    if (!mounted || !_offline) return;
+    if (_recoveryPaused) {
+      _restarts.clear();
+      _recoveryPaused = false;
+    }
+    final c = _controller;
+    if (c == null) {
+      _rebuildView();
+      return;
+    }
+    setState(() => _offline = _firstLoadDone = false);
+    _watchStartup();
+    try {
+      final current = await c.getUrl();
+      if (!mounted || c != _controller) return;
+      final target = recoverableCrmPage(current) ?? _lastPage ?? Uri.parse(CrmConfig.baseUrl);
+      await c.loadUrl(urlRequest: URLRequest(url: WebUri(target.toString())));
+    } catch (_) {
+      if (mounted && c == _controller) setState(() => _offline = true);
+    }
   }
 
   Future<void> _back() async {
@@ -364,11 +444,19 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Offline when the app went to the background: try again on return.
-    if (state == AppLifecycleState.resumed && _offline) unawaited(_retry());
+    if (state != AppLifecycleState.resumed) {
+      _loaderLimit?.cancel();
+    } else if (_offline && !_recoveryPaused) {
+      unawaited(_retry());
+    } else if (!_firstLoadDone && !_recoveryPaused) {
+      _watchStartup();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final generation = _generation;
+    final initial = generation == 0 ? _startAddress : _lastPage ?? Uri.parse(CrmConfig.baseUrl);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -382,8 +470,9 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
               // The CRM pads its own bottom (env(safe-area-inset-bottom)).
               bottom: false,
               child: InAppWebView(
-                key: ValueKey<int>(_generation),
-                initialUrlRequest: URLRequest(url: WebUri(_startAddress.toString())),
+                key: ValueKey<int>(generation),
+                gestureRecognizers: _webGestures,
+                initialUrlRequest: URLRequest(url: WebUri(initial.toString())),
                 initialUserScripts: UnmodifiableListView<UserScript>([
                   UserScript(
                     source: downloadBridgeScript,
@@ -405,11 +494,13 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
                   geolocationEnabled: true,
                   allowFileAccess: false,
                   useHybridComposition: true,
+                  hardwareAcceleration: false,
                   useOnRenderProcessGone: true,
                   offscreenPreRaster: false,
                   isInspectable: false,
                 ),
                 onWebViewCreated: (controller) {
+                  if (!mounted || generation != _generation) return;
                   _controller = controller;
                   controller.addJavaScriptHandler(
                     handlerName: CrmConfig.bridgeName,
@@ -422,14 +513,34 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
                       return null;
                     },
                   );
+                  // The sign-in screen can be interactive while a logo or
+                  // another nonessential page resource is still downloading.
+                  controller.addJavaScriptHandler(
+                    handlerName: 'FoorsaCrmReady',
+                    callback: (_) { _loaded(controller); return null; },
+                  );
+                  final pending = _pendingRoute;
+                  _pendingRoute = null;
+                  if (pending != null && pending != initial) {
+                    unawaited(controller.loadUrl(urlRequest: URLRequest(url: WebUri(pending.toString()))));
+                  }
                 },
-                onLoadStop: (controller, url) => _loaded(),
+                onLoadStart: (controller, url) {
+                  if (controller == _controller) _failedLoad = false;
+                },
+                onUpdateVisitedHistory: (controller, url, isReload) {
+                  if (controller == _controller && !_failedLoad) _lastPage = recoverableCrmPage(url);
+                },
+                onLoadStop: (controller, url) {
+                  if (controller == _controller && !_failedLoad) _lastPage = recoverableCrmPage(url);
+                  _loaded(controller);
+                },
                 onReceivedError: (controller, request, error) {
-                  if (request.isForMainFrame != true) return;
-                  // A navigation the app cancelled (a link it opened elsewhere)
-                  // is not a failure.
-                  if (error.type == WebResourceErrorType.CANCELLED) return;
-                  if (!mounted) return;
+                  if (!mounted || controller != _controller || request.isForMainFrame != true) return;
+                  if (error.type == WebResourceErrorType.CANCELLED ||
+                      !crmLoadFailed(ios: Platform.isIOS, code: error.type.toNativeValue(), description: error.description)) return;
+                  _loaderLimit?.cancel();
+                  _failedLoad = true;
                   setState(() {
                     _offline = true;
                     _firstLoadDone = true;
@@ -440,16 +551,12 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
                 onDownloadStartRequest: (controller, request) => _download(request),
                 onCreateWindow: _onCreateWindow,
                 shouldOverrideUrlLoading: _shouldOverride,
-                // iPhone and iPad: the page's process was ended (memory); the
-                // web view stays and loads the page again.
-                onWebContentProcessDidTerminate: (controller) => controller.reload(),
-                // Android: the page's process is gone, and this web view with it.
-                onRenderProcessGone: (controller, detail) {
-                  if (mounted) setState(() => _generation++);
-                },
+                // Start a clean view at the most recent safe CRM path.
+                onWebContentProcessDidTerminate: _rendererGone,
+                onRenderProcessGone: (controller, detail) => _rendererGone(controller),
               ),
             ),
-            if (!_firstLoadDone) const _LoadingScreen(),
+            if (!_firstLoadDone && !_offline) const _LoadingScreen(),
             if (_offline) _OfflineScreen(onRetry: _retry),
           ],
         ),
@@ -482,11 +589,13 @@ class _WindowPage extends StatelessWidget {
       ),
       body: InAppWebView(
         windowId: windowId,
+        gestureRecognizers: _webGestures,
         initialSettings: InAppWebViewSettings(
           applicationNameForUserAgent: userAgent,
           mediaPlaybackRequiresUserGesture: false,
           allowsInlineMediaPlayback: true,
           useHybridComposition: true,
+          hardwareAcceleration: false,
           useShouldOverrideUrlLoading: true,
           allowFileAccess: false,
         ),

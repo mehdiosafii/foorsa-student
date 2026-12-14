@@ -3,10 +3,9 @@ import 'package:flutter/services.dart';
 
 import 'src/config.dart';
 import 'src/crm_shell.dart';
-import 'src/push.dart';
 import 'src/web_view_touch.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
   // On an iPhone the web view takes its touches straight from iOS
   // (web_view_touch.dart, the same fix as the student app's).
@@ -16,9 +15,8 @@ Future<void> main() async {
     statusBarIconBrightness: Brightness.light,
     statusBarBrightness: Brightness.dark,
   ));
-  // A tapped notification that launched the app opens on its page.
-  final initialRoute = await CrmPush.instance.start();
-  runApp(FoorsaCrmApp(initialRoute: initialRoute));
+  // The shell collects a launch notification while the web view starts.
+  runApp(const FoorsaCrmApp());
 }
 
 class FoorsaCrmApp extends StatelessWidget {

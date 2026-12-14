@@ -16,7 +16,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 
 import 'config.dart';
-import 'push.dart';
 
 enum SetupItem { notifications, camera, microphone, location, biometrics }
 
@@ -33,7 +32,7 @@ class PermissionsSetup {
   /// Whether the setup screen has been shown on this phone.
   static Future<bool> done() async {
     try {
-      return (await _flag()).existsSync();
+      return await (await _flag()).exists();
     } catch (_) {
       return true; // Never block the app on a file it cannot read.
     }
@@ -49,9 +48,9 @@ class PermissionsSetup {
 
   /// The rows this phone has: Face ID / Touch ID / fingerprint only when the
   /// phone has one set up.
-  static Future<List<SetupItem>> items() async {
+  static List<SetupItem> items(String? biometric) {
     final list = [SetupItem.notifications, SetupItem.camera, SetupItem.microphone, SetupItem.location];
-    if (await biometricKind() != null) list.add(SetupItem.biometrics);
+    if (biometric != null) list.add(SetupItem.biometrics);
     return list;
   }
 
@@ -104,11 +103,8 @@ class PermissionsSetup {
     try {
       switch (item) {
         case SetupItem.notifications:
-          if (Platform.isIOS) {
-            // Apple's own prompt, and the token the CRM then registers.
-            await CrmPush.instance.token();
-            return _state(await ph.Permission.notification.status);
-          }
+          // Only wait for the user's choice. The signed-in CRM registers
+          // the push token independently, even on a slow APNs connection.
           return _state(await ph.Permission.notification.request());
         case SetupItem.camera:
           return _state(await ph.Permission.camera.request());
@@ -174,36 +170,49 @@ class _PermissionsSetupPageState extends State<PermissionsSetupPage> with Widget
   }
 
   Future<void> _refresh() async {
-    for (final item in widget.items) {
-      if (item == SetupItem.biometrics) continue;
-      final s = await PermissionsSetup.current(item);
-      if (!mounted) return;
-      // Never take back an answer given on this screen.
-      if (_states[item] == SetupState.waiting || s == SetupState.allowed) setState(() => _states[item] = s);
-    }
+    final items = widget.items.where((item) => item != SetupItem.biometrics).toList();
+    final answers = await Future.wait(items.map(PermissionsSetup.current));
+    if (!mounted || _running) return;
+    setState(() {
+      for (var i = 0; i < items.length; i++) {
+        if (_states[items[i]] == SetupState.waiting || answers[i] == SetupState.allowed) {
+          _states[items[i]] = answers[i];
+        }
+      }
+    });
   }
 
   Future<void> _askOne(SetupItem item) async {
+    if (_running) return;
     if (_states[item] == SetupState.refused && item != SetupItem.biometrics) {
       await ph.openAppSettings();
       return;
     }
-    setState(() => _states[item] = SetupState.asking);
+    setState(() {
+      _running = true;
+      _states[item] = SetupState.asking;
+    });
     final s = await PermissionsSetup.ask(item);
-    if (mounted) setState(() => _states[item] = s);
+    if (mounted) setState(() {
+      _states[item] = s;
+      _running = false;
+    });
   }
 
   Future<void> _allowAll() async {
     if (_running) return;
     setState(() => _running = true);
-    for (final item in widget.items) {
-      if (_states[item] == SetupState.allowed) continue;
+    final pending = widget.items.where((item) => _states[item] != SetupState.allowed).toList();
+    for (final item in pending) {
+      if (!mounted) return;
       setState(() => _states[item] = SetupState.asking);
       final s = await PermissionsSetup.ask(item);
       if (!mounted) return;
       setState(() => _states[item] = s);
       // Give iOS a moment between two of its own prompts.
-      await Future<void>.delayed(const Duration(milliseconds: 350));
+      if (Platform.isIOS && item != pending.last) {
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+      }
     }
     if (mounted) setState(() => _running = false);
   }
@@ -300,18 +309,20 @@ class _PermissionsSetupPageState extends State<PermissionsSetupPage> with Widget
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Image.asset('assets/logo.png', width: 56, height: 56),
-                const SizedBox(height: 22),
-                const Text(
-                  'Allow Foorsa CRM',
-                  style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.8, color: _navy),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'So calls, scans, check-ins and notifications work the moment you need them.',
-                  style: TextStyle(fontSize: 15, height: 1.35, color: _grey),
-                ),
-                const SizedBox(height: 18),
+                if (MediaQuery.sizeOf(context).height >= 540) ...[
+                  Image.asset('assets/logo.png', width: 56, height: 56),
+                  const SizedBox(height: 22),
+                  const Text(
+                    'Allow Foorsa CRM',
+                    style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.8, color: _navy),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'So calls, scans, check-ins and notifications work the moment you need them.',
+                    style: TextStyle(fontSize: 15, height: 1.35, color: _grey),
+                  ),
+                  const SizedBox(height: 18),
+                ],
                 Expanded(
                   child: ListView.separated(
                     itemCount: widget.items.length,

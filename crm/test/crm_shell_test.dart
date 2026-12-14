@@ -4,8 +4,42 @@ import 'package:foorsa_crm/src/browser_sign_in.dart';
 import 'package:foorsa_crm/src/config.dart';
 import 'package:foorsa_crm/src/crm_shell.dart';
 import 'package:foorsa_crm/src/downloads.dart';
+import 'package:foorsa_crm/src/permissions_setup.dart';
 
 void main() {
+  group('cold start and recovery', () {
+    test('only the selected platform permissions appear', () {
+      expect(PermissionsSetup.items(null), isNot(contains(SetupItem.biometrics)));
+      expect(PermissionsSetup.items('Touch ID'), contains(SetupItem.biometrics));
+      expect(PermissionsSetup.items('Face ID'), contains(SetupItem.notifications));
+    });
+
+    test('restore only the last staff path, never sign-in data', () {
+      expect(recoverableCrmPage(Uri.parse('https://home.foorsa.ma/applicants/42?token=redacted#step'))?.toString(),
+          'https://home.foorsa.ma/applicants/42');
+      for (final url in [
+        'https://home.foorsa.ma/api/auth/native-handoff/redeem?code=one-time',
+        'https://home.foorsa.ma/native-sign-in?challenge=one-time',
+        'https://home.foorsa.ma/auth/callback',
+        'https://home.foorsa.ma/contract/one-time',
+        'https://other.foorsa.ma/applicants',
+        'https://home.foorsa.ma:1234/applicants',
+        'http://home.foorsa.ma/applicants',
+      ]) {
+        expect(recoverableCrmPage(Uri.parse(url)), isNull, reason: url);
+      }
+    });
+
+    test('ignore aborted redirects and downloads but catch network errors', () {
+      for (final code in [-999, 102, 204]) {
+        expect(crmLoadFailed(ios: true, code: code, description: ''), isFalse);
+      }
+      expect(crmLoadFailed(ios: true, code: -1009, description: 'Offline'), isTrue);
+      expect(crmLoadFailed(ios: false, code: -1, description: 'net::ERR_ABORTED'), isFalse);
+      expect(crmLoadFailed(ios: false, code: -2, description: 'net::ERR_FAILED'), isTrue);
+    });
+  });
+
   group('notification routes', () {
     test('a CRM path opens on the CRM', () {
       expect(crmAddressFor('/?chat=12')?.toString(), 'https://home.foorsa.ma/?chat=12');
@@ -110,7 +144,14 @@ void main() {
       expect(safeFileName('a:b*c?.csv'), 'a_b_c_.csv');
     });
 
-    test('the page script reads blobs and keeps them long enough', () {
+    test('decode downloads without altering binary or UTF-8 bytes', () {
+      expect(decodeDownload('data:application/pdf;base64,AP8B'), [0, 255, 1]);
+      expect(decodeDownload('data:text/plain,%C3%A9'), [195, 169]);
+    });
+
+    test('capture downloads on click and release revoked previews without a timer', () {
+      expect(downloadBridgeScript, contains('blobs.delete(String(url))'));
+      expect(downloadBridgeScript, isNot(contains('60000')));
       expect(downloadBridgeScript, contains("callHandler('FoorsaBridge'"));
       expect(downloadBridgeScript, contains('URL.revokeObjectURL'));
       expect(downloadBridgeScript, contains("action: 'saveFile'"));
