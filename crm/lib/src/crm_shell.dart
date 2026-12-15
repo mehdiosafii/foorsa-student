@@ -121,7 +121,8 @@ class CrmShell extends StatefulWidget {
 
 class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
   InAppWebViewController? _controller;
-  Color _chrome = const Color(CrmConfig.signInTopColor);
+  // White while the logo shows; then the colour the CRM reports for its page.
+  Color _chrome = Colors.white;
   bool _firstLoadDone = false;
   bool _offline = false;
   int _generation = 0;
@@ -627,17 +628,17 @@ class _LoadingScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Positioned.fill(
       child: ColoredBox(
-        color: const Color(CrmConfig.navy),
+        color: Colors.white,
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Image.asset('assets/mark-white.png', width: 88, height: 88, semanticLabel: 'Foorsa'),
+              Image.asset('assets/logo.png', width: 104, height: 104, semanticLabel: 'Foorsa'),
               const SizedBox(height: 28),
               const SizedBox(
                 width: 22,
                 height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white70),
+                child: CircularProgressIndicator(strokeWidth: 2.2, color: Color(CrmConfig.navy)),
               ),
             ],
           ),
@@ -656,7 +657,7 @@ class _OfflineScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Positioned.fill(
       child: ColoredBox(
-        color: const Color(CrmConfig.navy),
+        color: Colors.white,
         child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -664,24 +665,24 @@ class _OfflineScreen extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Image.asset('assets/mark-white.png', width: 64, height: 64, excludeFromSemantics: true),
+                  Image.asset('assets/logo.png', width: 72, height: 72, excludeFromSemantics: true),
                   const SizedBox(height: 24),
                   const Text(
                     'Foorsa CRM is not reachable',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700),
+                    style: TextStyle(color: Color(CrmConfig.navy), fontSize: 20, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 10),
                   const Text(
                     'Check your internet connection, then try again.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white70, fontSize: 15, height: 1.4),
+                    style: TextStyle(color: Color(0xFF6E6E73), fontSize: 15, height: 1.4),
                   ),
                   const SizedBox(height: 28),
                   FilledButton(
                     style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: const Color(CrmConfig.navy),
+                      backgroundColor: const Color(CrmConfig.navy),
+                      foregroundColor: Colors.white,
                       minimumSize: const Size(160, 48),
                       shape: const StadiumBorder(),
                     ),

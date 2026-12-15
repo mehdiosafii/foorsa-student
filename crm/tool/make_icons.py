@@ -8,7 +8,8 @@
 - store/app-icon-maskable-1024.png: the same with more room round the mark,
   for Android's adaptive icon and the web app's maskable icon, which crop a
   circle or a squircle out of it.
-- assets/mark-white.png: the mark alone, for the launch and loading screens.
+- assets/mark-white.png: the mark alone, for Android's themed icon.
+- assets/logo.png: the logo, for the launch and loading screens (on white).
 
 Run it again after changing either picture; it overwrites what it makes.
 """
@@ -21,6 +22,8 @@ ROOT = Path(__file__).resolve().parent.parent
 ICON = Image.open(ROOT / 'store' / 'app-icon-1024.png').convert('RGB')
 MASKABLE = Image.open(ROOT / 'store' / 'app-icon-maskable-1024.png').convert('RGB')
 MARK = Image.open(ROOT / 'assets' / 'mark-white.png').convert('RGBA')
+# The Foorsa logo (navy mark in a navy ring): the launch and loading screens, on white.
+LOGO = Image.open(ROOT / 'assets' / 'logo.png').convert('RGBA')
 NAVY = (4, 18, 41)
 
 
@@ -35,11 +38,11 @@ def ios():
         scale = int(image['scale'].rstrip('x'))
         px = round(points * scale)
         ICON.resize((px, px), Image.LANCZOS).save(folder / name)
-    # The launch screen: the mark on navy (LaunchScreen.storyboard's colour).
+    # The launch screen: the logo on white (LaunchScreen.storyboard's colour).
     launch = ROOT / 'ios' / 'Runner' / 'Assets.xcassets' / 'LaunchImage.imageset'
     for scale, name in ((1, 'LaunchImage.png'), (2, 'LaunchImage@2x.png'), (3, 'LaunchImage@3x.png')):
-        side = 88 * scale
-        mark = MARK.copy()
+        side = 104 * scale
+        mark = LOGO.copy()
         mark.thumbnail((side, side), Image.LANCZOS)
         canvas = Image.new('RGBA', (side, side), (0, 0, 0, 0))
         canvas.alpha_composite(mark, ((side - mark.width) // 2, (side - mark.height) // 2))
@@ -77,12 +80,12 @@ def android():
     (values / 'colors.xml').write_text(
         '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
         '    <color name="ic_launcher_background">#FFFFFF</color>\n'
-        '    <color name="launch_background">#041229</color>\n'
+        '    <color name="launch_background">#FFFFFF</color>\n'
         '</resources>\n')
     # The launch screen's mark.
     drawable = res / 'drawable-nodpi'
     drawable.mkdir(parents=True, exist_ok=True)
-    mark = MARK.copy()
+    mark = LOGO.copy()
     mark.thumbnail((288, 288), Image.LANCZOS)
     mark.save(drawable / 'launch_mark.png')
 

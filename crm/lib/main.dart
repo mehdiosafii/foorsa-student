@@ -12,8 +12,9 @@ void main() {
   useUnblockedWebViewTouches();
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    statusBarBrightness: Brightness.dark,
+    // Dark icons over the white launch screen; the page's own colour follows.
+    statusBarIconBrightness: Brightness.dark,
+    statusBarBrightness: Brightness.light,
   ));
   // The shell collects a launch notification while the web view starts.
   runApp(const FoorsaCrmApp());
