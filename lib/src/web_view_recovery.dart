@@ -37,6 +37,24 @@ class WebViewRecovery {
   /// Where a reload goes: the page the student was on, else the start page.
   Uri pageToReload() => _lastPage ?? home;
 
+  // The OS often reclaims a background page to free memory. Wait until
+  // the student returns before allocating its replacement. Coalesce duplicate
+  // callbacks and never downgrade a dead Android view to a simple reload.
+  bool? _pendingRebuild;
+  bool get restartPending => _pendingRebuild != null;
+
+  void processGone({required bool rebuild}) {
+    _pendingRebuild = rebuild || _pendingRebuild == true;
+  }
+
+  /// True means replace the view, false means reload, null means no work yet.
+  bool? takeRestart(AppLifecycleState? state) {
+    if (state != null && state != AppLifecycleState.resumed) return null;
+    final pending = _pendingRebuild;
+    _pendingRebuild = null;
+    return pending;
+  }
+
   /// Whether the page may be reloaded after a death now.
   bool mayRestart(DateTime now) {
     _restarts.removeWhere((at) => now.difference(at) > restartWindow);

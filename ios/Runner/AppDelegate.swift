@@ -71,7 +71,10 @@ import flutter_callkit_incoming
       let channel = FlutterMethodChannel(name: "ma.foorsa.student/push", binaryMessenger: registrar.messenger())
       pushChannel = channel
       channel.setMethodCallHandler { [weak self] call, result in
-        if call.method == "apnsState" {
+        if call.method == "registerForRemoteNotifications" {
+          UIApplication.shared.registerForRemoteNotifications()
+          result(nil)
+        } else if call.method == "apnsState" {
           var state: [String: Any] = [
             "registered": self?.apnsRegistered ?? false,
             "registeredForRemoteNotifications": UIApplication.shared.isRegisteredForRemoteNotifications,

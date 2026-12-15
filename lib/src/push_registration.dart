@@ -152,6 +152,7 @@ class PushRegistration {
   PushRegistration(
     this.platform,
     this.problems, {
+    this.pluginWait = const Duration(seconds: 5),
     this.apnsWait = const Duration(seconds: 10),
     this.apnsPoll = const Duration(milliseconds: 500),
     this.retryInitAfter = const Duration(seconds: 30),
@@ -162,6 +163,9 @@ class PushRegistration {
 
   final PushPlatform platform;
   final PushProblems problems;
+
+  /// A plugin that never calls back must not block all later registrations.
+  final Duration pluginWait;
 
   /// How long to wait for Apple's token after asking for it. The first one can
   /// take a few seconds on a slow network; three was not always enough.
@@ -209,7 +213,7 @@ class PushRegistration {
   Future<String?> _start() async {
     _triedAt = _now();
     try {
-      await platform.initialize();
+      await platform.initialize().timeout(pluginWait);
       _ready = true;
       _error = null;
       return null;
@@ -236,6 +240,19 @@ class PushRegistration {
     }
   }
 
+  // On Android the Play Services connection can still be starting when
+  // the app first asks. Retry only the transient unknown error, once,
+  // within the original deadline. Never repeat a permission request.
+  Future<String?> _fetchToken() async {
+    try {
+      return await platform.fcmToken();
+    } on FirebaseException catch (error) {
+      if (platform.isIOS || error.plugin != 'firebase_messaging' || error.code != 'unknown') rethrow;
+      await Future<void>.delayed(fcmWait ~/ 10);
+      return platform.fcmToken();
+    }
+  }
+
   Future<Map<String, dynamic>> _token({
     required bool requestPermission,
     required bool callsEnabled,
@@ -247,7 +264,10 @@ class PushRegistration {
       return {'token': null, 'status': 'unconfigured', 'reason': error};
     }
     at('permission');
-    final permission = await platform.permission(ask: requestPermission);
+    // Leave time for a first-use system prompt, but release the queue before
+    // the portal abandons an unanswered bridge call.
+    final permission = await platform.permission(ask: requestPermission)
+        .timeout(requestPermission ? const Duration(seconds: 45) : pluginWait);
     if (permission == PushPermission.denied) {
       _report('push: permission denied');
       return {'token': null, 'status': 'denied', 'permission': 'denied'};
@@ -256,18 +276,18 @@ class PushRegistration {
       return {'token': null, 'status': 'denied', 'permission': 'not_determined'};
     }
     at('auto-init');
-    await platform.enableAutoInit();
+    await platform.enableAutoInit().timeout(pluginWait);
     String? apns;
     if (platform.isIOS) {
       at('APNs token');
       final deadline = _now().add(apnsWait);
-      apns = await platform.apnsToken();
+      apns = await platform.apnsToken().timeout(pluginWait);
       while (apns == null && _now().isBefore(deadline)) {
         await Future<void>.delayed(apnsPoll);
-        apns = await platform.apnsToken();
+        apns = await platform.apnsToken().timeout(pluginWait);
       }
       if (apns == null) {
-        final apnsError = await platform.apnsError();
+        final apnsError = await platform.apnsError().timeout(pluginWait, onTimeout: () => null);
         _report(apnsError == null ? 'push: APNs token never arrived' : 'push: APNs token never arrived: $apnsError');
         return {
           'token': null,
@@ -286,12 +306,12 @@ class PushRegistration {
       // Google did not answer a moment ago: not waited for again. One request
       // stays out; when it is answered the next call waits for the token.
       failure = 'timeout';
-      _fcmProbe ??= platform.fcmToken().then<void>((found) {
+      _fcmProbe ??= platform.fcmToken().timeout(fcmWait).then<void>((found) {
         if (found != null && found.isNotEmpty) _fcmTimedOutAt = null;
       }, onError: (Object _) {}).whenComplete(() => _fcmProbe = null);
     } else {
       try {
-        token = await platform.fcmToken().timeout(fcmWait);
+        token = await _fetchToken().timeout(fcmWait);
         _fcmTimedOutAt = null;
         if (token == null || token.isEmpty) failure = 'empty';
       } on TimeoutException {
@@ -304,7 +324,7 @@ class PushRegistration {
     String? voip;
     if (failure == null || (platform.isIOS && apns != null)) {
       try {
-        voip = await platform.voipToken();
+        voip = await platform.voipToken().timeout(pluginWait, onTimeout: () => null);
       } catch (_) {
         voip = null;
       }
@@ -345,7 +365,8 @@ class PushRegistration {
     final error = await ensureReady();
     PushPermission permission;
     try {
-      permission = error == null ? await platform.permission(ask: false) : await platform.systemPermission();
+      permission = await (error == null ? platform.permission(ask: false) : platform.systemPermission())
+          .timeout(pluginWait);
     } catch (_) {
       permission = PushPermission.notDetermined;
     }
