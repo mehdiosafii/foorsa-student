@@ -129,7 +129,19 @@ class FirebasePushPlatform implements PushPlatform {
   }
 
   @override
-  Future<void> enableAutoInit() => FirebaseMessaging.instance.setAutoInitEnabled(true);
+  Future<void> enableAutoInit() async {
+    final messaging = FirebaseMessaging.instance;
+    await messaging.setAutoInitEnabled(true);
+    // This is reached only after permission. Re-enabling auto-init alone
+    // does not restart a failed APNs registration after a reconnect.
+    if (isIOS && await messaging.getAPNSToken() == null) {
+      try {
+        await _apns.invokeMethod<void>('registerForRemoteNotifications');
+      } on MissingPluginException {
+        // The existing Firebase registration may still finish.
+      }
+    }
+  }
 
   @override
   Future<String?> apnsToken() => FirebaseMessaging.instance.getAPNSToken();

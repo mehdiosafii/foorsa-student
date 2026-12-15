@@ -30,6 +30,23 @@ void main() {
     expect(recovery.pageToReload().toString(), 'https://student.foorsa.ma/login-link');
   });
 
+  test('a background process loss waits for resume, with one restart and the same page', () {
+    final recovery = WebViewRecovery(home);
+    recovery.notePage(home.resolve('/documents?token=private&section=file'), trusted: true);
+    recovery.processGone(rebuild: false);
+    expect(recovery.takeRestart(AppLifecycleState.paused), isNull);
+    expect(recovery.takeRestart(AppLifecycleState.inactive), isNull);
+    expect(recovery.restartPending, isTrue);
+    expect(recovery.takeRestart(AppLifecycleState.resumed), isFalse);
+    expect(recovery.pageToReload(), home.resolve('/documents?section=file'));
+    expect(recovery.takeRestart(AppLifecycleState.resumed), isNull);
+    recovery.processGone(rebuild: true);
+    recovery.processGone(rebuild: false);
+    expect(recovery.takeRestart(AppLifecycleState.hidden), isNull);
+    expect(recovery.takeRestart(AppLifecycleState.resumed), isTrue);
+    expect(recovery.restartPending, isFalse);
+  });
+
   test('a page that keeps dying is reloaded three times in two minutes, then left to the retry', () {
     final recovery = WebViewRecovery(home);
     final start = DateTime(2026, 10, 31, 22);
@@ -58,6 +75,8 @@ void main() {
     // the whole Android app down.
     expect(shell, contains('useOnRenderProcessGone: true'));
     expect(shell, contains('onRenderProcessGone: (controller, detail)'));
+    // The event and creation callbacks receive different wrappers.
+    expect('identical(controller.platform, _controller?.platform)'.allMatches(shell), hasLength(2));
     expect(shell, contains('onWebContentProcessDidTerminate: (controller)'));
     expect(shell, contains('key: ValueKey<int>(_webViewGeneration)'));
     expect(shell, contains('isLoadFailure('));

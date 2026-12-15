@@ -25,6 +25,9 @@ class FakePlatform implements PushPlatform {
   int apnsAsks = 0;
   String? refusal;
   Object? tokenError;
+  int tokenRequests = 0;
+  bool failOnce = false;
+  bool voipHangs = false;
 
   /// Firebase's token never comes (Google's servers do not answer, as in China).
   bool tokenHangs = false;
@@ -62,12 +65,13 @@ class FakePlatform implements PushPlatform {
       unanswered.add(request);
       return request.future;
     }
-    if (tokenError != null) throw tokenError!;
+    tokenRequests++;
+    if (tokenError != null && (!failOnce || tokenRequests == 1)) throw tokenError!;
     return fcm;
   }
 
   @override
-  Future<String?> voipToken() async => voip;
+  Future<String?> voipToken() async => voipHangs ? Completer<String?>().future : voip;
 
   @override
   Future<String?> apnsError() async => refusal;
@@ -186,6 +190,28 @@ void main() {
     expect(device['token'], isNull);
     await settle();
     expect(sent, ['push: APNs token never arrived: ${platform.refusal}']);
+  });
+
+  test('one transient Android messaging error recovers without another permission prompt', () async {
+    final platform = FakePlatform(isIOS: false)
+      ..tokenError = FirebaseException(plugin: 'firebase_messaging', code: 'unknown')
+      ..failOnce = true;
+    final device = await registration(platform).token(requestPermission: true, callsEnabled: false);
+    expect(device['token'], platform.fcm);
+    expect(platform.asked, [true]);
+    expect(platform.tokenRequests, 2);
+    await settle();
+    expect(sent, isEmpty);
+  });
+
+  test('a stalled optional call token cannot block notifications or the next registration', () async {
+    final phone = FakePlatform()..voipHangs = true;
+    final push = PushRegistration(phone, reporter, pluginWait: const Duration(milliseconds: 20));
+    final first = await push.token(requestPermission: true, callsEnabled: true);
+    expect(first['token'], phone.fcm);
+    expect(first['voipToken'], isNull);
+    phone.voipHangs = false;
+    expect((await push.token(requestPermission: false, callsEnabled: true))['voipToken'], phone.voip);
   });
 
   test('a token Firebase refuses is named by its code, never its message', () async {

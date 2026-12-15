@@ -600,6 +600,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   /// The page the student was on, not the start page: loading Home here sent
   /// a student back to Home after any failed or interrupted load.
   void _retry() {
+    if (_recovery.restartPending || !appCanDraw(WidgetsBinding.instance.lifecycleState)) return;
     final controller = _controller;
     if (controller == null) {
       // A web view still being made is left to finish: a new one every six
@@ -636,30 +637,43 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   void _watchWebViewStart() => _startWatch.start();
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) =>
-      _startWatch.lifecycleChanged(state);
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _startWatch.lifecycleChanged(state);
+    if (_recovery.restartPending) unawaited(_resumePage(state));
+  }
 
-  /// The page's process died (memory, most often after big uploads). Report it
-  /// and bring the same page back; a page that keeps dying gets the offline
-  /// screen and its retry instead of a reload loop.
   Future<void> _webViewDied(String why, {required bool rebuild}) async {
-    final page = _recovery.pageToReload();
-    unawaited(CrashReports.instance.report('Web view stopped: $why', screen: page.toString()));
     if (!mounted) return;
+    unawaited(CrashReports.instance.report('Web view stopped: $why', screen: _recovery.pageToReload().toString()));
+    _loadStartedAt = null;
+    if (rebuild) {
+      // No bridge or pending handover may use a dead Android renderer.
+      _controller = null;
+      PortalHandover.instance.controller = null;
+    }
+    _recovery.processGone(rebuild: rebuild);
+    await _resumePage(WidgetsBinding.instance.lifecycleState);
+  }
+
+  Future<void> _resumePage(AppLifecycleState? state) async {
+    final rebuild = _recovery.takeRestart(state);
+    if (rebuild == null || !mounted) return;
     if (!_recovery.mayRestart(DateTime.now())) {
-      if (rebuild) {
-        setState(() {
-          _controller = null;
-          PortalHandover.instance.controller = null;
-        });
-      }
       _enterOffline();
       return;
     }
-    if (rebuild) {
+    final controller = _controller;
+    if (rebuild || controller == null) {
       _rebuildWebView();
-    } else {
-      await _controller?.loadUrl(urlRequest: URLRequest(url: WebUri(page.toString())));
+      return;
+    }
+    // WebKit normally accepts a reload after termination. If the platform
+    // view itself has gone, replace it instead of leaving a blank screen.
+    try {
+      await controller.loadUrl(urlRequest: URLRequest(url: WebUri(_recovery.pageToReload().toString())))
+          .timeout(webViewStartLimit);
+    } catch (_) {
+      if (mounted && identical(controller, _controller)) _rebuildWebView();
     }
   }
 
@@ -734,13 +748,14 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
         type: FileType.custom,
         allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'heic', 'pdf'],
         allowMultiple: multiple,
-        withData: true,
+        // Keep paths, not every original alongside the encoded copies.
+        withData: false,
       );
       if (res == null || res.files.isEmpty) return {'cancelled': true};
       final out = <Map<String, dynamic>>[];
       for (final f in res.files) {
-        if (f.bytes == null) continue;
-        out.add(await _fileEntry(f.name, f.bytes!));
+        if (f.path == null && f.bytes == null) continue;
+        out.add(await _fileEntry(f.name, f.bytes ?? await f.xFile.readAsBytes()));
       }
       if (out.isEmpty) return {'cancelled': true};
       return {'files': out};
@@ -1596,13 +1611,16 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                     _enterOffline();
                   }
                 },
-                // iPhone: the page's process was ended (memory). The web view
-                // stays usable; load the same page again.
+                // The plugin wraps the same platform controller separately
+                // for creation and events. Ignore events from replaced views.
+                // iPhone normally keeps the view usable after a termination.
                 onWebContentProcessDidTerminate: (controller) {
+                  if (!identical(controller.platform, _controller?.platform)) return;
                   unawaited(_webViewDied('content process terminated', rebuild: false));
                 },
                 // Android: the render process is gone; this web view is dead.
                 onRenderProcessGone: (controller, detail) {
+                  if (!identical(controller.platform, _controller?.platform)) return;
                   unawaited(_webViewDied(
                       detail.didCrash ? 'render process crashed' : 'render process killed for memory',
                       rebuild: true));
