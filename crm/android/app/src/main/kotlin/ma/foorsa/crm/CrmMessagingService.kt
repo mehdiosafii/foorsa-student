@@ -33,7 +33,8 @@ class CrmMessagingService : FirebaseMessagingService() {
         val body = data["body"] ?: message.notification?.body ?: ""
         val isCall = data["type"] == "call"
         val route = data["route"]?.takeIf { it.startsWith("/") } ?: "/"
-        show(this, title, body, isCall, route, data["tag"] ?: data["route"] ?: title)
+        val replyKey = data["replyKey"]?.takeIf { !isCall && data["category"] == "CHAT_MESSAGE" && it.isNotBlank() }
+        show(this, title, body, isCall, route, data["tag"] ?: data["route"] ?: title, replyKey)
     }
 
     override fun onNewToken(token: String) {
@@ -41,7 +42,15 @@ class CrmMessagingService : FirebaseMessagingService() {
         // and someone is signed in (registerNativePushDevice).
     }
 
-    private fun show(context: Context, title: String, body: String, isCall: Boolean, route: String, tag: String) {
+    private fun show(
+        context: Context,
+        title: String,
+        body: String,
+        isCall: Boolean,
+        route: String,
+        tag: String,
+        replyKey: String? = null,
+    ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -56,7 +65,7 @@ class CrmMessagingService : FirebaseMessagingService() {
             open,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val notification = NotificationCompat.Builder(context, if (isCall) CHANNEL_CALLS else CHANNEL_MESSAGES)
+        val builder = NotificationCompat.Builder(context, if (isCall) CHANNEL_CALLS else CHANNEL_MESSAGES)
             .setSmallIcon(R.mipmap.ic_launcher_foreground)
             .setColor(0xFF041229.toInt())
             .setContentTitle(title)
@@ -66,8 +75,9 @@ class CrmMessagingService : FirebaseMessagingService() {
             .setContentIntent(pending)
             .setCategory(if (isCall) NotificationCompat.CATEGORY_CALL else NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(if (isCall) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH)
-            .build()
-        NotificationManagerCompat.from(context).notify(tag.hashCode(), notification)
+        val id = tag.hashCode()
+        if (replyKey != null) builder.addAction(ReplyReceiver.action(context, id, replyKey, title, route))
+        NotificationManagerCompat.from(context).notify(id, builder.build())
     }
 
     private fun ensureChannels(context: Context) {
