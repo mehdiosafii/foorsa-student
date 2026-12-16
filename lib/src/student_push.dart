@@ -331,8 +331,10 @@ class StudentPush {
       }));
       // A new token is registered again by the portal (foorsa-push-token-changed).
       // ignore: deprecated_member_use
-      _subscriptions.add(FirebaseMessaging.instance.onTokenRefresh
-          .listen((_) => onTokenChanged?.call()));
+      _subscriptions.add(FirebaseMessaging.instance.onTokenRefresh.listen((_) {
+        _registration.fcmTokenRefreshed();
+        onTokenChanged?.call();
+      }));
     } catch (error) {
       unawaited(_problems.report('push: listeners not started: ${describePushError(error)}'));
     }
