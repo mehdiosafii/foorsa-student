@@ -192,6 +192,9 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
       _enterOffline();
     },
   );
+  // After WebKit loses a process the view still exists, but a request to
+  // reload it can be acknowledged without a navigation ever starting.
+  WebViewStartWatch? _reloadWatch;
   DateTime? _lastBackPress;
   Color _chromeColor = const Color(0xFF0B1220);
   String _scannerNonce = _newScannerNonce();
@@ -600,7 +603,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   /// The page the student was on, not the start page: loading Home here sent
   /// a student back to Home after any failed or interrupted load.
   void _retry() {
-    if (_recovery.restartPending || !appCanDraw(WidgetsBinding.instance.lifecycleState)) return;
+    if (_recovery.restartPending || _reloadWatch != null || !appCanDraw(WidgetsBinding.instance.lifecycleState)) return;
     final controller = _controller;
     if (controller == null) {
       // A web view still being made is left to finish: a new one every six
@@ -620,6 +623,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   /// process is gone: the old one must not be touched again).
   void _rebuildWebView() {
     if (!mounted) return;
+    _stopReloadWatch();
     setState(() {
       _controller = null;
       PortalHandover.instance.controller = null;
@@ -639,11 +643,19 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _startWatch.lifecycleChanged(state);
+    _reloadWatch?.lifecycleChanged(state);
     if (_recovery.restartPending) unawaited(_resumePage(state));
+  }
+
+  void _stopReloadWatch([InAppWebViewController? source]) {
+    if (source != null && !identical(source.platform, _controller?.platform)) return;
+    _reloadWatch?.dispose();
+    _reloadWatch = null;
   }
 
   Future<void> _webViewDied(String why, {required bool rebuild}) async {
     if (!mounted) return;
+    _stopReloadWatch();
     unawaited(CrashReports.instance.report('Web view stopped: $why', screen: _recovery.pageToReload().toString()));
     _loadStartedAt = null;
     if (rebuild) {
@@ -667,13 +679,23 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
       _rebuildWebView();
       return;
     }
-    // WebKit normally accepts a reload after termination. If the platform
-    // view itself has gone, replace it instead of leaving a blank screen.
+    // The iOS channel returns true immediately after asking WebKit to load.
+    // Wait for the navigation to start. A slow page can then take its time.
+    void replaceIfStuck() {
+      if (!mounted || !identical(controller, _controller)) return;
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state != null && state != AppLifecycleState.resumed) return;
+      _rebuildWebView();
+    }
+    final watch = WebViewStartWatch(
+      lifecycle: () => WidgetsBinding.instance.lifecycleState,
+      onStuck: replaceIfStuck,
+    );
+    _reloadWatch = watch..start();
     try {
-      await controller.loadUrl(urlRequest: URLRequest(url: WebUri(_recovery.pageToReload().toString())))
-          .timeout(webViewStartLimit);
+      await controller.loadUrl(urlRequest: URLRequest(url: WebUri(_recovery.pageToReload().toString())));
     } catch (_) {
-      if (mounted && identical(controller, _controller)) _rebuildWebView();
+      if (identical(watch, _reloadWatch)) replaceIfStuck();
     }
   }
 
@@ -1303,6 +1325,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
     _holdTimer?.cancel();
     _restTimer?.cancel();
     _startWatch.dispose();
+    _stopReloadWatch();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -1573,12 +1596,14 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                   _recovery.notePage(url, trusted: _isTrustedPortal(url));
                 },
                 onLoadStart: (controller, url) {
+                  _stopReloadWatch(controller);
                   _updateChatViewport(url);
                   _errorThisLoad = false;
                   _loadStartedAt = DateTime.now();
                   _scannerNonce = _newScannerNonce();
                 },
                 onLoadStop: (controller, url) async {
+                  _stopReloadWatch(controller);
                   _loadStartedAt = null;
                   await _openPushChat();
                   // A choice made in the onboarding while this page loaded.
@@ -1606,6 +1631,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                           code: error.type.toNativeValue(),
                           description: error.description,
                           isIOS: Platform.isIOS)) {
+                    _stopReloadWatch(controller);
                     _errorThisLoad = true;
                     _loadStartedAt = null;
                     _enterOffline();
