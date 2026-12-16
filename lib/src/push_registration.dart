@@ -198,6 +198,12 @@ class PushRegistration {
   DateTime? _triedAt;
   Future<String?>? _starting;
 
+  /// Firebase has a token again. Let the portal's next request read it through
+  /// the usual permission checks, even during the quiet period after a timeout.
+  void fcmTokenRefreshed() {
+    _fcmTimedOutAt = null;
+  }
+
   bool get ready => _ready;
 
   /// Starts Firebase once; null when it runs, else what stopped it.

@@ -269,6 +269,35 @@ void main() {
     expect(device, {'token': null, 'status': 'error', 'reason': 'token: timeout', 'permission': 'granted'});
   });
 
+  test('the first Android request after a Firebase refresh gets the token despite a recent timeout', () async {
+    final platform = FakePlatform(isIOS: false)..tokenHangs = true;
+    final push = registration(platform);
+    expect((await push.token(requestPermission: false, callsEnabled: false))['reason'], 'token: timeout');
+
+    platform.tokenHangs = false;
+    push.fcmTokenRefreshed();
+    final device = await push.token(requestPermission: false, callsEnabled: false);
+    expect(device['status'], 'ready');
+    expect(device['token'], platform.fcm);
+    expect(platform.asked, [false, false]);
+    await settle();
+    expect(sent, ['push: token failed: timeout']);
+  });
+
+  test('a Firebase refresh still respects revoked notification permission', () async {
+    final platform = FakePlatform(isIOS: false)..tokenHangs = true;
+    final push = registration(platform);
+    await push.token(requestPermission: false, callsEnabled: false);
+    platform
+      ..tokenHangs = false
+      ..answer = PushPermission.denied;
+    push.fcmTokenRefreshed();
+    final device = await push.token(requestPermission: false, callsEnabled: false);
+    expect(device['status'], 'denied');
+    expect(device['token'], isNull);
+    expect(platform.tokenRequests, 0);
+  });
+
   // The stress test, 11 Nov 2026: the portal asks for the token at every
   // return to the app and after each failure, and in mainland China each of
   // those calls waited the whole of Firebase's time again.
