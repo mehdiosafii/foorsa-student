@@ -40,6 +40,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const local = MethodChannel('dexterous.com/flutter/local_notifications');
   late Directory dir;
+  late PushProblems problems;
   late List<MethodCall> calls;
   /// Notification ids the phone refuses to schedule.
   late Set<int> refused;
@@ -54,6 +55,7 @@ void main() {
 
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('student_push_');
+    problems = PushProblems(send: (_) async => true, directory: () async => dir);
     calls = [];
     refused = {};
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(local, (call) async {
@@ -67,6 +69,8 @@ void main() {
   });
   tearDown(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(local, null);
+    // The timeout response can arrive before the reporter finishes writing its daily marker.
+    await problems.idle();
     await dir.delete(recursive: true);
   });
 
@@ -76,7 +80,7 @@ void main() {
         openUpdate: (_) async {},
         openCalendar: () async {},
         platform: phone,
-        problems: PushProblems(send: (_) async => true, directory: () async => dir),
+        problems: problems,
         directory: () async => dir,
         fcmWait: fcmWait,
       );
