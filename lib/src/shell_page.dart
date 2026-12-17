@@ -615,8 +615,8 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
     final now = DateTime.now();
     if (!shouldRetryLoad(loadStartedAt: _loadStartedAt, now: now)) return;
     _loadStartedAt = now;
-    controller.loadUrl(
-        urlRequest: URLRequest(url: WebUri(_recovery.pageToReload().toString())));
+    unawaited(_loadSavedPage(controller, _recovery.pageToReload(),
+        limit: retryLoadPatience));
   }
 
   /// A new web view on the page the student was on (Android, after its render
@@ -679,8 +679,14 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
       _rebuildWebView();
       return;
     }
-    // The iOS channel returns true immediately after asking WebKit to load.
-    // Wait for the navigation to start. A slow page can then take its time.
+    await _loadSavedPage(controller, _recovery.pageToReload());
+  }
+
+  // The iOS channel can acknowledge a load without starting a navigation.
+  // This can also happen on the offline screen's next attempt. Give that
+  // retry its usual deadline and stop watching as soon as navigation starts.
+  Future<void> _loadSavedPage(InAppWebViewController controller, Uri page,
+      {Duration limit = webViewStartLimit}) async {
     void replaceIfStuck() {
       if (!mounted || !identical(controller, _controller)) return;
       final state = WidgetsBinding.instance.lifecycleState;
@@ -688,12 +694,13 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
       _rebuildWebView();
     }
     final watch = WebViewStartWatch(
+      limit: limit,
       lifecycle: () => WidgetsBinding.instance.lifecycleState,
       onStuck: replaceIfStuck,
     );
     _reloadWatch = watch..start();
     try {
-      await controller.loadUrl(urlRequest: URLRequest(url: WebUri(_recovery.pageToReload().toString())));
+      await controller.loadUrl(urlRequest: URLRequest(url: WebUri(page.toString())));
     } catch (_) {
       if (identical(watch, _reloadWatch)) replaceIfStuck();
     }

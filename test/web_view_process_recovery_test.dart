@@ -18,9 +18,10 @@ class _WebKit {
   final WidgetTester tester;
   final views = <int>[];
   final reloads = <String>[];
+  bool rejectLoad = false;
   String channel(int id) => 'com.pichillilorenzo/flutter_inappwebview_$id';
 
-  Future<void> terminate({bool reject = false}) async {
+  Future<void> terminate() async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     useUnblockedWebViewTouches();
@@ -43,7 +44,7 @@ class _WebKit {
             (call) async {
           if (call.method == 'loadUrl') {
             reloads.add(call.arguments['urlRequest']['url'] as String);
-            if (reject) throw PlatformException(code: 'disposed');
+            if (rejectLoad) throw PlatformException(code: 'disposed');
             return true;
           }
           return null;
@@ -61,6 +62,17 @@ class _WebKit {
     expect(reloads, ['$_page']);
   }
 
+  Future<void> failOffline() async {
+    // Let the offline screen load its logo after the signed-out startup.
+    tester.binding.defaultBinaryMessenger
+        .setMockMessageHandler('flutter/assets', null);
+    await emit('onLoadStart', {'url': '$_page'});
+    await emit('onReceivedError', {
+      'request': {'url': '$_page', 'isForMainFrame': true},
+      'error': {'type': -1009, 'description': 'offline'},
+    });
+  }
+
   Future<void> emit(String event, [Map<String, dynamic>? data]) async {
     await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
         channel(views.first),
@@ -69,10 +81,10 @@ class _WebKit {
     await tester.pump();
   }
 
-  Future<void> finish({required int expectedViews}) async {
+  Future<void> finish({required int expectedViews, int expectedLoads = 1}) async {
     await tester.pump();
     expect(views, hasLength(expectedViews));
-    expect(reloads, ['$_page']);
+    expect(reloads, List.filled(expectedLoads, '$_page'));
     if (expectedViews == 2) {
       final view = tester.widget<UiKitView>(find.byType(UiKitView));
       expect(
@@ -121,8 +133,43 @@ void main() {
 
   testWidgets('a rejected reload replaces the view immediately',
       (tester) async {
-    final web = _WebKit(tester);
-    await web.terminate(reject: true);
+    final web = _WebKit(tester)..rejectLoad = true;
+    await web.terminate();
     await web.finish(expectedViews: 2);
+  });
+
+  testWidgets('a rejected offline retry replaces the view on the saved page',
+      (tester) async {
+    final web = _WebKit(tester);
+    await web.terminate();
+    await web.failOffline();
+    web.rejectLoad = true;
+    await tester.pump(const Duration(seconds: 6));
+    await web.finish(expectedViews: 2, expectedLoads: 2);
+  });
+
+  testWidgets('an offline retry that never navigates gets its full deadline',
+      (tester) async {
+    final web = _WebKit(tester);
+    await web.terminate();
+    await web.failOffline();
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pump(retryLoadPatience - const Duration(milliseconds: 1));
+    expect(web.views, hasLength(1));
+    await tester.pump(const Duration(milliseconds: 1));
+    await web.finish(expectedViews: 2, expectedLoads: 2);
+  });
+
+  testWidgets('an offline retry that starts navigating can finish normally',
+      (tester) async {
+    final web = _WebKit(tester);
+    await web.terminate();
+    await web.failOffline();
+    await tester.pump(const Duration(seconds: 6));
+    await web.emit('onLoadStart', {'url': '$_page'});
+    await tester.pump(const Duration(seconds: 35));
+    await web.emit('onLoadStop', {'url': '$_page'});
+    await tester.pump(retryLoadPatience);
+    await web.finish(expectedViews: 1, expectedLoads: 2);
   });
 }
