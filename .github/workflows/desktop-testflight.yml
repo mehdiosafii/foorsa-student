@@ -57,8 +57,9 @@ jobs:
         with:
           node-version: 22
 
+      # Also on a pull request: the App Store Connect app record (made on its website) needs it.
       - name: Register the Mac bundle id
-        if: env.UPLOAD == 'true'
+        if: env.ASC_KEY != ''
         env:
           BUNDLE_PLATFORM: MAC_OS
         run: python3 scripts/app_store_connect.py ensure-bundle-id "$BUNDLE_ID" "$APP_NAME"
