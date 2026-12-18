@@ -156,14 +156,22 @@ def ensure_internal_group(identifier, name):
         print(f"::error::App Store Connect has no app for {identifier}.")
         return 1
     groups = call("GET", f"/v1/apps/{app['id']}/betaGroups", {"limit": "200"})["data"]
-    if any(g["attributes"]["name"] == name for g in groups):
-        print(f"TestFlight group '{name}' exists.")
+    group = next((g for g in groups if g["attributes"]["name"] == name), None)
+    if group is None:
+        call("POST", "/v1/betaGroups", body={"data": {
+            "type": "betaGroups",
+            "attributes": {"name": name, "isInternalGroup": True, "hasAccessToAllBuilds": True,
+                           "iosBuildsAvailableForAppleSiliconMac": True},
+            "relationships": {"app": {"data": {"type": "apps", "id": app["id"]}}}}})
+        print(f"Made the internal TestFlight group '{name}', which gets every build, on iPhone, iPad and Apple silicon Macs.")
         return 0
-    call("POST", "/v1/betaGroups", body={"data": {
-        "type": "betaGroups",
-        "attributes": {"name": name, "isInternalGroup": True, "hasAccessToAllBuilds": True},
-        "relationships": {"app": {"data": {"type": "apps", "id": app["id"]}}}}})
-    print(f"Made the internal TestFlight group '{name}', which gets every build.")
+    print(f"TestFlight group '{name}' exists.")
+    # The same build on Apple silicon Macs, through TestFlight for Mac.
+    if not group["attributes"].get("iosBuildsAvailableForAppleSiliconMac"):
+        call("PATCH", f"/v1/betaGroups/{group['id']}", body={"data": {
+            "type": "betaGroups", "id": group["id"],
+            "attributes": {"iosBuildsAvailableForAppleSiliconMac": True}}})
+        print(f"The '{name}' group now gets every build on Apple silicon Macs too.")
     return 0
 
 

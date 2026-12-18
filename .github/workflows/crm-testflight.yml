@@ -265,8 +265,10 @@ jobs:
           api-private-key: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
 
       # Every build reaches the team's internal TestFlight group by itself.
+      # Also after an upload step that failed while waiting on Apple's processing (its token
+      # expired, 1.0.6): the build was uploaded, and the group still needs it.
       - name: Make sure the team's TestFlight group gets every build
-        if: env.UPLOAD == 'true' && steps.asc.outputs.ready == 'true'
+        if: always() && env.UPLOAD == 'true' && steps.asc.outputs.ready == 'true'
         continue-on-error: true
         run: python3 scripts/app_store_connect.py ensure-internal-group "$BUNDLE_ID" "$TESTER_GROUP"
 
