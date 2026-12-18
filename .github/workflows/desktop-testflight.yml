@@ -1,0 +1,181 @@
+# Builds the Foorsa desktop app (desktop/, the same app as the Mac download) for the Mac App
+# Store and uploads it to TestFlight, where the Foorsa team installs it with TestFlight for Mac.
+#
+# - A push to main that touches desktop/ or this file builds it and uploads it.
+# - A pull request builds and signs it ad hoc without uploading.
+# - Until the App Store Connect app record for ma.foorsa.home.desktop exists (Apple lets only
+#   its website make one), an upload run builds and stops with a warning instead of failing.
+#
+# Signing: Electron's Mac App Store build, signed ad hoc with the sandbox entitlements
+# (desktop/mas/sign-adhoc.sh), wrapped in an Xcode archive, then signed by Apple in the cloud and
+# uploaded by xcodebuild -exportArchive with the team's App Store Connect key, as the Foorsa CRM
+# app's workflow does. No certificate is kept anywhere.
+name: Foorsa desktop TestFlight
+
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', .github/workflows/desktop-testflight.yml]
+  pull_request:
+    paths: ['desktop/**', .github/workflows/desktop-testflight.yml, scripts/app_store_connect.py]
+
+concurrency:
+  group: desktop-testflight-${{ github.ref }}
+  queue: max
+
+permissions:
+  contents: read
+
+env:
+  BUNDLE_ID: ma.foorsa.home.desktop
+  APP_NAME: Foorsa Desktop
+  TEAM_ID: G865J7CMBG
+  TESTER_GROUP: Foorsa team
+  TESTERS: m.elihsani@icloud.com,haitam202@icloud.com
+  # Each run is a new build of the same version: App Store Connect wants a higher build number.
+  BUILD_NUMBER: ${{ github.run_number }}
+
+jobs:
+  mac:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      UPLOAD: ${{ github.event_name == 'push' }}
+      ASC_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+      ASC_KEY_ID: ${{ vars.APPSTORE_API_KEY_ID }}
+      ASC_ISSUER_ID: ${{ vars.APPSTORE_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: '^27.1'
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+
+      # Also on a pull request: the App Store Connect app record (made on its website) needs it.
+      - name: Register the Mac bundle id
+        if: env.ASC_KEY != ''
+        env:
+          BUNDLE_PLATFORM: MAC_OS
+        run: python3 scripts/app_store_connect.py ensure-bundle-id "$BUNDLE_ID" "$APP_NAME"
+
+      - name: Check App Store Connect has the app
+        id: asc
+        if: env.UPLOAD == 'true'
+        run: |
+          status=0
+          python3 scripts/app_store_connect.py app-exists "$BUNDLE_ID" || status=$?
+          if [[ $status == 3 ]]; then
+            echo "::warning::App Store Connect has no app for $BUNDLE_ID yet. Create a macOS app \"$APP_NAME\" for it there, then push again."
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ $status == 0 ]] || exit "$status"
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+
+      - name: Build the notifications helper (universal)
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/notifier"; mkdir -p "$out"
+          for arch in arm64 x86_64; do
+            swiftc -O -target "$arch-apple-macos12.0" desktop/native/notifier.swift -o "$out/notifier-$arch"
+          done
+          lipo -create "$out/notifier-arm64" "$out/notifier-x86_64" -output "$out/Foorsa Notifications"
+          lipo -info "$out/Foorsa Notifications"
+
+      - name: Package Foorsa.app for the Mac App Store
+        working-directory: desktop/mas
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          node package-mas.mjs "$RUNNER_TEMP/out" "$BUILD_NUMBER" "$RUNNER_TEMP/notifier/Foorsa Notifications"
+          lipo -info "$RUNNER_TEMP/out/Foorsa.app/Contents/MacOS/Foorsa"
+
+      - name: Sign ad hoc with the sandbox entitlements
+        run: |
+          bash desktop/mas/sign-adhoc.sh "$RUNNER_TEMP/out/Foorsa.app"
+          codesign -d --entitlements - "$RUNNER_TEMP/out/Foorsa.app" 2>/dev/null | head -30
+
+      - name: Wrap it in an Xcode archive
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/Foorsa.xcarchive"
+          rm -rf "$archive"; mkdir -p "$archive/Products/Applications"
+          ditto "$RUNNER_TEMP/out/Foorsa.app" "$archive/Products/Applications/Foorsa.app"
+          version=$(node -p "require('./desktop/package.json').version")
+          cat > "$archive/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>ApplicationProperties</key>
+            <dict>
+              <key>ApplicationPath</key><string>Applications/Foorsa.app</string>
+              <key>Architectures</key><array><string>arm64</string><string>x86_64</string></array>
+              <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
+              <key>CFBundleShortVersionString</key><string>$version</string>
+              <key>CFBundleVersion</key><string>$BUILD_NUMBER</string>
+              <key>SigningIdentity</key><string>-</string>
+              <key>Team</key><string>$TEAM_ID</string>
+            </dict>
+            <key>ArchiveVersion</key><integer>2</integer>
+            <key>CreationDate</key><date>$(date -u +%Y-%m-%dT%H:%M:%SZ)</date>
+            <key>Name</key><string>Foorsa</string>
+            <key>SchemeName</key><string>Foorsa</string>
+          </dict>
+          </plist>
+          EOF
+          plutil -lint "$archive/Info.plist"
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Sign in the cloud and upload to TestFlight
+        if: env.UPLOAD == 'true' && steps.asc.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          (umask 077; printf '%s\n' "$ASC_KEY" > "$key")
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -allowProvisioningUpdates -authenticationKeyPath "$key" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          echo "Foorsa desktop $VERSION ($BUILD_NUMBER) uploaded to TestFlight." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Make sure the team's TestFlight group gets every build
+        if: always() && env.UPLOAD == 'true' && steps.asc.outputs.ready == 'true'
+        continue-on-error: true
+        run: |
+          python3 scripts/app_store_connect.py ensure-internal-group "$BUNDLE_ID" "$TESTER_GROUP" --testers "$TESTERS"
+          # Only the desktop app on Macs: not the phone app's iOS build as well.
+          python3 scripts/app_store_connect.py ensure-internal-group ma.foorsa.crm "$TESTER_GROUP" --mac off
+
+      - name: Keep the build for a look
+        if: always() && env.ARCHIVE != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: foorsa-desktop-mas-${{ github.run_number }}
+          path: ${{ env.ARCHIVE }}
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8

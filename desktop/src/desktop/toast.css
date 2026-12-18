@@ -1,0 +1,41 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; -webkit-user-select: none; }
+body { font: 13px/1.32 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: #111318; }
+.stack { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 14px; }
+/* One banner, like a macOS notification: the Foorsa mark, the app's name and time, the title, two lines. */
+.toast {
+  position: relative; display: grid; grid-template-columns: 38px 1fr; gap: 0 11px; align-items: start;
+  padding: 11px 12px 12px; border-radius: 16px; cursor: default;
+  background: rgba(246, 246, 248, .96); border: .5px solid rgba(0, 0, 0, .1);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .18), 0 1px 3px rgba(0, 0, 0, .1);
+  animation: enter .24s cubic-bezier(.2, .8, .2, 1) both;
+}
+.toast.leaving { animation: leave .17s cubic-bezier(.4, 0, 1, 1) both; pointer-events: none; }
+.toast:hover { background: rgba(250, 250, 252, .98); }
+@keyframes enter { from { transform: translateX(calc(100% + 24px)); } to { transform: none; } }
+@keyframes leave { to { transform: translateX(calc(100% + 24px)); opacity: .4; } }
+.mark { width: 38px; height: 38px; border-radius: 10px; background: #041229 url(logo.svg) center / 30px no-repeat; }
+.top { display: flex; align-items: baseline; gap: 6px; margin: 0 22px 1px 0; color: #6e6e73; font-size: 11px; letter-spacing: .02em; }
+.app { font-weight: 600; text-transform: uppercase; letter-spacing: .06em; font-size: 10.5px; }
+.title { margin: 0; font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.body { margin: 1px 0 0; color: #2c2c31; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.body:empty { display: none; }
+.close {
+  position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border: 0; border-radius: 50%;
+  display: grid; place-items: center; padding: 0; background: rgba(0, 0, 0, .07); color: #4a4a50;
+  font: 15px/1 system-ui, sans-serif; opacity: 0; transition: opacity .12s;
+}
+.toast:hover .close, .close:focus-visible { opacity: 1; }
+.close:hover { background: rgba(0, 0, 0, .13); }
+.more { align-self: flex-end; margin: -2px 6px 0 0; padding: 3px 10px; border-radius: 999px; border: 0; font: inherit; font-size: 11.5px; color: #3a3a40; background: rgba(246, 246, 248, .94); box-shadow: 0 2px 8px rgba(0, 0, 0, .14); }
+@media (prefers-color-scheme: dark) {
+  body { color: #f2f3f5; }
+  .toast { background: rgba(40, 41, 45, .95); border-color: rgba(255, 255, 255, .12); box-shadow: 0 8px 26px rgba(0, 0, 0, .45); }
+  .toast:hover { background: rgba(48, 49, 54, .97); }
+  .top { color: #a1a1a8; }
+  .body { color: #d6d7db; }
+  .close { background: rgba(255, 255, 255, .12); color: #e7e7ea; }
+  .close:hover { background: rgba(255, 255, 255, .2); }
+  .more { color: #e7e7ea; background: rgba(40, 41, 45, .94); }
+}
+@media (prefers-reduced-motion: reduce) { .toast, .toast.leaving { animation-duration: 1ms; } }

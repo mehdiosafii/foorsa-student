@@ -1,0 +1,103 @@
+:root {
+  --ink: #f2f4f8; --muted: #b7bfcc; --card: #2b2f37; --card-head: #262a31; --ring: #4a8cff; --plus: rgba(255,255,255,.16);
+  --left: 24px; --right: 24px; --ease: cubic-bezier(.2, .8, .2, 1); color-scheme: dark;
+}
+:root.light { --ink: #041229; --muted: #5b6372; --card: #ffffff; --card-head: #f1f3f6; --plus: rgba(4,18,41,.08); color-scheme: light; }
+:root[data-platform="win32"] { --right: 160px; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default; }
+body { font: 13px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: var(--ink); background: #1c1f24; }
+:root.light body { background: #e9ecf1; }
+/* The page that was on screen, blurred behind the cards, as Safari does. */
+.backdrop { position: fixed; inset: -40px; background-size: cover; background-position: center; filter: blur(36px) saturate(1.2); opacity: .55; transform: scale(1.05); }
+:root.light .backdrop { opacity: .35; }
+.top { position: relative; height: 52px; display: flex; justify-content: flex-end; align-items: center; padding: 0 var(--right) 0 var(--left); -webkit-app-region: drag; app-region: drag; }
+:root[data-platform="win32"] .top { justify-content: flex-start; padding-left: 24px; }
+.search { -webkit-app-region: no-drag; app-region: no-drag; display: flex; align-items: center; gap: 7px; width: 280px; height: 32px; padding: 0 11px;
+  border-radius: 9px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); }
+:root.light .search { background: rgba(255,255,255,.75); border-color: #d2d2d7; }
+.search svg { width: 15px; height: 15px; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; flex: none; }
+.search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; }
+.search input::placeholder { color: var(--muted); }
+.search input::-webkit-search-cancel-button { display: none; }
+.grid { position: relative; height: calc(100% - 52px); overflow-y: auto; padding: 18px 40px 40px; display: grid; gap: 28px;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); align-content: start; }
+.card { position: relative; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: var(--card);
+  box-shadow: 0 1px 2px rgba(0,0,0,.25), 0 10px 30px rgba(0,0,0,.28); outline: 0;
+  transition: transform .2s var(--ease), box-shadow .2s var(--ease); animation: rise .26s var(--ease) both; }
+.card:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0,0,0,.25), 0 16px 40px rgba(0,0,0,.34); }
+.card.selected { box-shadow: 0 0 0 3px var(--ring), 0 10px 30px rgba(0,0,0,.28); }
+.card.active::after { content: ''; position: absolute; inset: 0; border-radius: 12px; box-shadow: inset 0 0 0 2px rgba(74,140,255,.65); pointer-events: none; }
+.head { position: relative; height: 34px; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 36px; background: var(--card-head); }
+.head img { width: 16px; height: 16px; border-radius: 3px; flex: none; }
+.head .title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; font-size: 13.5px; }
+.close { position: absolute; left: 8px; top: 7px; width: 20px; height: 20px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); display: grid; place-items: center; padding: 0; }
+.close:hover { background: rgba(127,127,127,.25); color: var(--ink); }
+.close svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.shot { position: relative; aspect-ratio: var(--ratio, 16 / 10); background: #0f1115 center top / cover no-repeat; }
+:root.light .shot { background-color: #f7f8fa; }
+.shot.empty { display: grid; place-items: center; }
+.shot.empty img { width: 44px; height: 44px; opacity: .55; }
+.badge { position: absolute; right: 8px; bottom: 8px; padding: 3px 7px; border-radius: 6px; font-size: 11px; background: rgba(0,0,0,.55); color: #fff; }
+.new { aspect-ratio: auto; min-height: 160px; display: grid; place-items: center; border-radius: 12px; background: var(--plus); border: 0; color: var(--ink); animation: rise .26s var(--ease) both; }
+.new:hover { background: rgba(127,127,127,.28); }
+.new svg { width: 56px; height: 56px; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; opacity: .8; }
+.empty-note { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 60px 0; font-size: 15px; }
+@keyframes rise { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+body.closing .card, body.closing .new { transition: opacity .14s ease, transform .14s ease; opacity: 0; transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) { .card, .new { animation: none; transition: none; } }
+/* ---------- split view ---------- */
+.card.split .split-head { display: grid; grid-template-columns: 1fr auto 1fr; padding: 0 8px; gap: 8px; }
+.split-head .part { position: relative; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 26px; }
+.split-head .part .close { left: 0; top: 7px; }
+.split-badge { display: grid; place-items: center; color: var(--muted); }
+.split-badge svg { width: 15px; height: 15px; stroke: currentColor; stroke-width: 1.4; }
+.halves { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 0; background: var(--card-head); }
+.half { position: relative; overflow: hidden; }
+.half .shot { aspect-ratio: auto; height: 100%; min-height: 0; }
+.halves { aspect-ratio: var(--ratio, 16 / 10); }
+.half::after { content: ''; position: absolute; inset: 0; pointer-events: none; transition: background-color .15s ease; }
+.half:hover::after { background: rgba(74,140,255,.10); }
+.half.focused::before { content: ''; position: absolute; inset: 0; z-index: 1; box-shadow: inset 0 0 0 2px rgba(74,140,255,.55); pointer-events: none; }
+/* Dragging a card: it lifts off the grid and follows the pointer; the card under it opens a space. */
+body.dragging, body.dragging * { cursor: grabbing !important; }
+.card.lifted { opacity: .28; transform: scale(.96); transition: opacity .18s ease, transform .18s ease; }
+.card.ghost { position: fixed; z-index: 50; margin: 0; pointer-events: none; transform-origin: 0 0;
+  box-shadow: 0 20px 50px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08); transition: transform .06s linear, opacity .2s ease; }
+.card.ghost.over { opacity: .78; }
+.card.ghost.landing { opacity: 1; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+.card.drop { transform: scale(1.03); box-shadow: 0 0 0 3px var(--ring), 0 18px 44px rgba(0,0,0,.34); }
+.card .shot, .card .halves { position: relative; }
+.drop-preview { position: absolute; top: 0; bottom: 0; width: 50%; z-index: 3; overflow: hidden; border-radius: 4px;
+  background: rgba(20,28,44,.55); backdrop-filter: blur(6px); animation: open-half .24s var(--ease) both;
+  display: grid; place-items: center; outline: 2px dashed rgba(255,255,255,.55); outline-offset: -8px; }
+:root.light .drop-preview { background: rgba(233,238,247,.7); outline-color: rgba(59,111,216,.6); }
+.card.drop-left .drop-preview { left: 0; }
+.card.drop-right .drop-preview { right: 0; }
+.card.drop-top .drop-preview, .card.drop-bottom .drop-preview { left: 0; right: 0; width: auto; height: 50%; top: auto; bottom: auto; animation-name: open-half-v; }
+.card.drop-top .drop-preview { top: 0; }
+.card.drop-bottom .drop-preview { bottom: 0; }
+.card.drop-top > .shot { background-position: center bottom; }
+.card.drop-bottom > .shot { background-position: center top; }
+.card.split.column .halves { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+.card.split.column .half .shot { background-size: cover; background-position: center top; }
+@keyframes open-half-v { from { height: 0; opacity: 0; } to { height: 50%; opacity: 1; } }
+.drop-preview .incoming { position: absolute; inset: 0; background: center top / cover no-repeat; opacity: .35; }
+.drop-label { position: relative; display: flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 9px;
+  background: var(--ring); color: #fff; font-weight: 600; font-size: 12.5px; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+.drop-label img { width: 15px; height: 15px; border-radius: 3px; }
+/* The page already in the card gives way to the half that is coming. */
+.card.drop-left .shot:not(.incoming), .card.drop-right .shot:not(.incoming) { transition: background-position .24s var(--ease); }
+.card.drop-left > .shot { background-position: right top; }
+.card.drop-right > .shot { background-position: left top; }
+.card.joined { animation: joined .3s var(--ease); }
+.card.joined .drop-preview { background: transparent; backdrop-filter: none; outline-color: transparent; transition: all .2s ease; }
+.card.joined .drop-preview .incoming { opacity: 1; transition: opacity .2s ease; }
+.card.joined .drop-label { opacity: 0; transform: scale(.9); transition: all .15s ease; }
+.card.pop { animation: rise .26s var(--ease) both; }
+@keyframes open-half { from { width: 0; opacity: 0; } to { width: 50%; opacity: 1; } }
+@keyframes joined { 0% { transform: scale(1.03); } 45% { transform: scale(1.06); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .card.ghost, .card.lifted, .drop-preview, .card.joined, .card.drop { animation: none; transition: none; transform: none; }
+}

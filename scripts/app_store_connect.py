@@ -27,7 +27,7 @@ key or a token.
       Exit 3, with what to do, when App Store Connect has no app record for
       the bundle id: Apple lets only its website create one. (Any other
       failure, such as a refused key, exits 1.)
-  ensure-internal-group BUNDLE_ID GROUP_NAME
+  ensure-internal-group BUNDLE_ID GROUP_NAME [--mac on|off] [--testers EMAIL,EMAIL]
       Make an internal TestFlight group that gets every build, if the app has
       none by that name.
 """
@@ -126,8 +126,10 @@ def bundle_id(identifier):
 def ensure_bundle_id(identifier, name, capabilities):
     record = bundle_id(identifier)
     if record is None:
+        # BUNDLE_PLATFORM=MAC_OS registers a Mac app's (the Foorsa desktop app, desktop/mas).
+        platform = os.environ.get("BUNDLE_PLATFORM", "IOS")
         record = call("POST", "/v1/bundleIds", body={"data": {"type": "bundleIds", "attributes": {
-            "identifier": identifier, "name": name, "platform": "IOS"}}})["data"]
+            "identifier": identifier, "name": name, "platform": platform}}})["data"]
         print(f"Registered bundle id {identifier} ({name}), id {record['id']}.")
     else:
         print(f"Bundle id {identifier} is registered (id {record['id']}).")
@@ -150,7 +152,10 @@ def app_for(identifier):
     return next((a for a in apps if a["attributes"]["bundleId"] == identifier), None)
 
 
-def ensure_internal_group(identifier, name):
+def ensure_internal_group(identifier, name, options=()):
+    """--mac on|off turns the iOS builds on Apple silicon Macs on or off for the group;
+    --testers a@x,b@y adds those App Store Connect users to it."""
+    opts = dict(zip(options[::2], options[1::2]))
     app = app_for(identifier)
     if app is None:
         print(f"::error::App Store Connect has no app for {identifier}.")
@@ -158,20 +163,33 @@ def ensure_internal_group(identifier, name):
     groups = call("GET", f"/v1/apps/{app['id']}/betaGroups", {"limit": "200"})["data"]
     group = next((g for g in groups if g["attributes"]["name"] == name), None)
     if group is None:
-        call("POST", "/v1/betaGroups", body={"data": {
+        group = call("POST", "/v1/betaGroups", body={"data": {
             "type": "betaGroups",
-            "attributes": {"name": name, "isInternalGroup": True, "hasAccessToAllBuilds": True,
-                           "iosBuildsAvailableForAppleSiliconMac": True},
-            "relationships": {"app": {"data": {"type": "apps", "id": app["id"]}}}}})
-        print(f"Made the internal TestFlight group '{name}', which gets every build, on iPhone, iPad and Apple silicon Macs.")
-        return 0
-    print(f"TestFlight group '{name}' exists.")
-    # The same build on Apple silicon Macs, through TestFlight for Mac.
-    if not group["attributes"].get("iosBuildsAvailableForAppleSiliconMac"):
-        call("PATCH", f"/v1/betaGroups/{group['id']}", body={"data": {
-            "type": "betaGroups", "id": group["id"],
-            "attributes": {"iosBuildsAvailableForAppleSiliconMac": True}}})
-        print(f"The '{name}' group now gets every build on Apple silicon Macs too.")
+            "attributes": {"name": name, "isInternalGroup": True, "hasAccessToAllBuilds": True},
+            "relationships": {"app": {"data": {"type": "apps", "id": app["id"]}}}}})["data"]
+        print(f"Made the internal TestFlight group '{name}', which gets every build.")
+    else:
+        print(f"TestFlight group '{name}' exists.")
+    mac = opts.get("--mac")
+    if mac in ("on", "off"):
+        want = mac == "on"
+        if bool(group["attributes"].get("iosBuildsAvailableForAppleSiliconMac")) != want:
+            call("PATCH", f"/v1/betaGroups/{group['id']}", body={"data": {
+                "type": "betaGroups", "id": group["id"],
+                "attributes": {"iosBuildsAvailableForAppleSiliconMac": want}}})
+        print(f"  iOS builds on Apple silicon Macs: {mac}")
+    emails = [e.strip().lower() for e in opts.get("--testers", "").split(",") if e.strip()]
+    if emails:
+        have = {t["attributes"].get("email", "").lower() for t in
+                call("GET", f"/v1/betaGroups/{group['id']}/betaTesters", {"limit": "200"})["data"]}
+        for email in emails:
+            if email in have:
+                print(f"  tester {email.split('@')[0]}@…: in the group")
+                continue
+            call("POST", "/v1/betaTesters", body={"data": {
+                "type": "betaTesters", "attributes": {"email": email},
+                "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": group["id"]}]}}}})
+            print(f"  tester {email.split('@')[0]}@…: added")
     return 0
 
 
@@ -226,8 +244,8 @@ def main(argv):
         print(f"App Store Connect has an app for {identifier}.")
         return 0
     if command == "ensure-internal-group":
-        identifier, name = args
-        return ensure_internal_group(identifier, name)
+        identifier, name = args[0], args[1]
+        return ensure_internal_group(identifier, name, args[2:])
     print(__doc__)
     return 2
 

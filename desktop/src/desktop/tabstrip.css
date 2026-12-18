@@ -1,0 +1,92 @@
+:root {
+  --bar: #e3e7ed; --tab-hover: #edf0f4; --active: #ffffff; --ink: #041229; --muted: #5b6372;
+  --line: #d2d2d7; --close-hover: #dde1e7; --focus: #3b6fd8;
+  --left: 6px; --right: 6px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  color-scheme: light;
+}
+:root.dark {
+  --bar: #121826; --tab-hover: #1c2332; --active: #263042; --ink: #eef1f6; --muted: #a3abba;
+  --line: #2b3342; --close-hover: #36404f; color-scheme: dark;
+}
+/* The bar is the title bar: room for the Mac's window buttons on the left, Windows' on the right. */
+:root[data-platform="darwin"] { --left: 80px; }
+:root[data-platform="darwin"].fullscreen { --left: 8px; }
+:root[data-platform="win32"] { --right: 144px; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bar); user-select: none; -webkit-user-select: none; cursor: default; }
+body { font: 12.5px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+.strip {
+  display: flex; align-items: flex-end; height: 100%; padding: 0 var(--right) 0 var(--left); gap: 1px;
+  border-bottom: 1px solid var(--line); -webkit-app-region: drag; app-region: drag;
+}
+.tab, .new { -webkit-app-region: no-drag; app-region: no-drag; }
+.tab {
+  position: relative; display: flex; align-items: center; gap: 7px; height: 31px; min-width: 44px; max-width: 230px;
+  flex: 1 1 230px; padding: 0 6px 0 10px; border-radius: 8px 8px 0 0; color: var(--muted); background: transparent;
+  outline: none; transition: background-color .18s var(--ease), color .18s var(--ease), box-shadow .18s var(--ease);
+}
+.tab.pinned { padding-right: 10px; }
+.tab:hover { background: var(--tab-hover); }
+.tab.active { background: var(--active); color: var(--ink); box-shadow: 0 -1px 0 var(--line), 1px 0 0 var(--line), -1px 0 0 var(--line); z-index: 1; }
+.tab.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--active); }
+.tab:not(.active) + .tab:not(.active)::before { content: ""; position: absolute; left: -1px; top: 9px; bottom: 9px; width: 1px; background: var(--line); }
+.tab:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+.tab { container-type: inline-size; }
+/* Back, forward and reload slide in while the pointer is on a tab. */
+.nav { display: flex; gap: 1px; flex: none; max-width: 0; opacity: 0; overflow: hidden; transition: max-width .18s var(--ease), opacity .14s; }
+.tab:hover .nav, .tab:focus-within .nav { max-width: 64px; opacity: 1; }
+.nav button, .audio, .zoomchip {
+  flex: none; height: 20px; border: 0; padding: 0; border-radius: 5px; background: transparent; color: var(--muted);
+  display: grid; place-items: center; cursor: default; transition: background-color .12s, color .12s;
+}
+.nav button, .audio { width: 20px; }
+.nav button:hover:not(:disabled), .audio:hover, .zoomchip:hover { background: var(--close-hover); color: var(--ink); }
+.nav button:disabled { opacity: .35; }
+.nav svg, .audio svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.audio svg .fill { fill: currentColor; stroke: none; }
+.zoomchip { padding: 0 5px; font: 600 10.5px/1 inherit; font-family: inherit; border: 1px solid var(--line); }
+@container (max-width: 150px) { .nav .back, .nav .forward { display: none; } .tab:hover .nav { max-width: 22px; } }
+@container (max-width: 100px) { .nav, .zoomchip { display: none; } }
+/* A sleeping tab: its page is paused until it is clicked. */
+.tab.asleep .title { opacity: .5; font-style: italic; }
+.tab.asleep .icon { filter: grayscale(1); opacity: .5; position: relative; }
+.tab.asleep .icon::after { content: ""; position: absolute; right: -3px; bottom: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--bar); box-shadow: inset 2.5px -1.5px 0 0 var(--muted); }
+.tab.dragging { opacity: .9; z-index: 2; transition: none; }
+/* New tabs grow in, closed tabs shrink away. */
+.tab.entering { animation: grow .2s var(--ease); }
+.tab.leaving { animation: shrink .16s var(--ease) forwards; pointer-events: none; }
+@keyframes grow { from { max-width: 0; min-width: 0; opacity: 0; padding: 0; } to { max-width: 230px; opacity: 1; } }
+@keyframes shrink { to { max-width: 0; min-width: 0; opacity: 0; padding: 0; } }
+.icon { width: 16px; height: 16px; flex: none; display: grid; place-items: center; }
+.icon img { width: 16px; height: 16px; border-radius: 3px; }
+.spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--focus); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 16px; }
+.close {
+  flex: none; width: 18px; height: 18px; border: 0; padding: 0; border-radius: 4px; background: transparent; color: var(--muted);
+  display: grid; place-items: center; opacity: 0; cursor: default; transition: opacity .12s, background-color .12s;
+}
+.tab:hover .close, .tab.active .close, .close:focus-visible { opacity: 1; }
+.close:hover { background: var(--close-hover); color: var(--ink); }
+.close svg, .new svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1.6; fill: none; stroke-linecap: round; }
+.new {
+  flex: none; align-self: center; width: 28px; height: 28px; margin: 0 0 0 6px; border: 0; border-radius: 7px; background: transparent;
+  color: var(--muted); display: grid; place-items: center; cursor: default; transition: background-color .15s;
+}
+.new:hover { background: var(--tab-hover); color: var(--ink); }
+.new svg { width: 12px; height: 12px; }
+/* Split view: the pair is joined, with a line under both, and the page beside the one in front is lit too. */
+.tab.split { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--focus) 55%, transparent); }
+.tab.split.split-start { border-top-right-radius: 0; margin-right: -1px; }
+.tab.split.split-end { border-top-left-radius: 0; }
+.tab.split.split-end::before { content: ""; position: absolute; left: -1px; top: 8px; bottom: 8px; width: 1px; background: color-mix(in srgb, var(--focus) 45%, transparent); }
+.tab.shown { background: color-mix(in srgb, var(--active) 70%, var(--bar)); color: var(--ink); }
+.tab.split.active { box-shadow: 0 -1px 0 var(--line), 1px 0 0 var(--line), -1px 0 0 var(--line), inset 0 -2px 0 var(--focus); }
+.tab.split.active::after { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tab, .close, .new, .nav, .nav button, .audio, .zoomchip { transition: none; }
+  .tab.entering, .tab.leaving { animation: none; }
+  .spin { animation-duration: 2.4s; }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "foorsa-desktop",
+  "version": "1.4.6",
+  "description": "Foorsa desktop app for Windows and macOS",
+  "author": "Foorsa",
+  "private": true,
+  "main": "src/main.js"
+}
