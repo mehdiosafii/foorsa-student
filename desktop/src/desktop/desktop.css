@@ -1,0 +1,67 @@
+:root {
+  --navy: #041229;
+  --grey: #6E6E73;
+  --hairline: #D2D2D7;
+  --soft: #F5F5F7;
+  --warn: #B4570A;
+  --ok: #1D7A46;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 14px; line-height: 1.45; color: var(--navy); background: #fff;
+  -webkit-font-smoothing: antialiased; user-select: none;
+}
+button { font: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.logo { width: 40px; height: 40px; display: block; }
+.rows::-webkit-scrollbar { width: 8px; }
+.rows::-webkit-scrollbar-thumb { background: var(--hairline); border-radius: 8px; }
+.primary:focus { outline: none; }
+.primary:focus-visible { outline: 2px solid var(--navy); outline-offset: 3px; }
+
+/* setup */
+.setup { display: flex; flex-direction: column; height: 100%; }
+.setup header { padding: 26px 40px 12px; }
+.setup h1 { font-size: 26px; line-height: 1.15; font-weight: 700; letter-spacing: -0.6px; margin: 14px 0 6px; }
+.setup .lede { color: var(--grey); margin: 0; max-width: 460px; font-size: 13.5px; }
+.banner { margin: 0 40px 6px; padding: 10px 14px; border-radius: 10px; background: #FFF4E5; color: var(--warn); font-size: 13px; }
+.banner[hidden] { display: none; }
+.rows { list-style: none; margin: 0; padding: 0 40px; flex: 1; overflow-y: auto; }
+.row { display: grid; grid-template-columns: 32px 1fr auto; gap: 14px; align-items: start; padding: 12px 0; border-top: 0.5px solid var(--hairline); }
+.row:last-child { border-bottom: 0.5px solid var(--hairline); }
+.row .glyph { width: 32px; height: 32px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; margin-top: 1px; }
+.row .glyph svg { width: 17px; height: 17px; stroke: var(--navy); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.row h3 { font-size: 14px; font-weight: 700; letter-spacing: -0.2px; margin: 0 0 2px; }
+.row p { margin: 0; color: var(--grey); font-size: 13px; }
+.row .status { margin-top: 6px; font-size: 12.5px; color: var(--grey); }
+.row .status:empty { display: none; }
+.row .status.warn { color: var(--warn); }
+.row .status.good { color: var(--ok); }
+.row .option { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; font-size: 12.5px; color: var(--grey); }
+.row .option input { margin: 2px 0 0; accent-color: var(--navy); }
+.link { background: none; border: 0; padding: 0; color: var(--navy); text-decoration: underline; text-underline-offset: 2px; font-size: 12.5px; }
+.link[hidden], .allow[hidden], .done[hidden] { display: none; }
+.allow { border: 1px solid var(--navy); background: #fff; color: var(--navy); border-radius: 980px; padding: 5px 16px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.allow:hover { background: var(--navy); color: #fff; }
+.allow:disabled { opacity: .55; cursor: default; background: #fff; color: var(--navy); }
+.done { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; color: var(--navy); white-space: nowrap; padding: 5px 0; }
+.done svg { width: 14px; height: 14px; stroke: var(--navy); fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.row.unavailable h3, .row.unavailable .glyph { opacity: .55; }
+footer { display: flex; justify-content: space-between; align-items: center; padding: 14px 40px 20px; }
+footer .note { color: var(--grey); font-size: 12px; max-width: 250px; }
+.actions { display: flex; gap: 10px; align-items: center; }
+.primary { border: 0; background: var(--navy); color: #fff; border-radius: 980px; padding: 10px 22px; font-weight: 600; font-size: 14px; }
+.primary:disabled { opacity: .6; cursor: default; }
+.secondary { border: 0; background: none; color: var(--grey); padding: 10px 8px; font-size: 14px; }
+
+/* lock */
+.lock { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 32px; }
+.lock .logo { width: 64px; height: 64px; }
+.lock h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.4px; margin: 22px 0 6px; }
+.lock p { color: var(--grey); margin: 0 0 26px; max-width: 280px; }
+.lock .status { min-height: 20px; margin: 14px 0 0; font-size: 13px; color: var(--warn); }
+.lock .small { position: absolute; bottom: 22px; display: flex; gap: 18px; }
+.lock .small .link { color: var(--grey); }

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+<title>Screenshot</title>
+<link rel="stylesheet" href="shot.css">
+</head>
+<body>
+<div id="select" class="select" hidden>
+  <div class="hint" role="toolbar" aria-label="Screenshot">
+    <span>Drag to select an area</span>
+    <button type="button" id="whole">Whole tab</button>
+    <button type="button" id="cancel">Cancel</button>
+  </div>
+  <div id="box" class="box" hidden><span id="size" class="size"></span></div>
+</div>
+<div id="thumb" class="thumb" hidden role="dialog" aria-label="Screenshot taken">
+  <div class="frame"><img id="image" alt="Screenshot" draggable="true"></div>
+  <p id="note" class="note">Drag into a chat · or it’s saved to Downloads</p>
+  <div class="actions">
+    <button type="button" id="copy" title="Copy the image">Copy</button>
+    <button type="button" id="save" title="Save to Downloads">Save</button>
+    <button type="button" id="show" title="Show in folder" hidden>Show</button>
+    <button type="button" id="discard" class="icon" title="Discard" aria-label="Discard">×</button>
+  </div>
+  <div class="timer"><i id="bar"></i></div>
+</div>
+<script src="shot.js"></script>
+</body>
+</html>

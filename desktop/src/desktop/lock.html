@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+<title>Foorsa is locked</title>
+<link rel="stylesheet" href="desktop.css">
+</head>
+<body>
+<div class="lock">
+  <img class="logo" src="logo.svg" alt="Foorsa">
+  <h1>Foorsa is locked</h1>
+  <p id="prompt">Use your fingerprint, face or PIN to continue.</p>
+  <button class="primary" id="unlock">Unlock with Windows Hello</button>
+  <p class="status" id="status" aria-live="polite"></p>
+  <div class="small">
+    <button class="link" id="reset">Can&rsquo;t unlock?</button>
+    <button class="link" id="quit">Quit Foorsa</button>
+  </div>
+</div>
+<script src="lock.js"></script>
+</body>
+</html>

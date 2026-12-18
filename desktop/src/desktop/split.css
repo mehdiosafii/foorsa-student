@@ -1,0 +1,24 @@
+:root { --bar: #e3e7ed; --grip: rgba(4,18,41,.28); --grip-hot: #3b6fd8; --ring: #3b6fd8; --ease: cubic-bezier(.2, .8, .2, 1); color-scheme: light; }
+:root.dark { --bar: #121826; --grip: rgba(238,241,246,.3); --grip-hot: #6b9bff; --ring: #6b9bff; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bar); user-select: none; -webkit-user-select: none; cursor: default; }
+/* The page you are working in has a ring; it moves to the other page when you click into it. */
+.ring { position: absolute; border: 2px solid var(--ring); opacity: 0; pointer-events: none;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ring) 16%, transparent);
+  transition: left .24s var(--ease), top .24s var(--ease), width .24s var(--ease), height .24s var(--ease), opacity .18s ease; }
+.ring.on { opacity: .9; }
+:root.moving .ring, :root.dragging .ring { transition: opacity .12s ease; opacity: 0; }
+/* The gap between the two pages is the divider. */
+.divider { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; cursor: col-resize; opacity: 0; transition: opacity .18s ease; }
+.divider.on { opacity: 1; }
+.grip { width: 4px; height: 38px; border-radius: 4px; background: var(--grip);
+  transition: height .2s var(--ease), width .2s var(--ease), background-color .15s ease, box-shadow .2s ease; }
+.divider:hover .grip { width: 5px; height: 64px; background: var(--grip-hot); }
+:root.dragging, :root.dragging * { cursor: col-resize !important; }
+:root.column .divider { cursor: row-resize; }
+:root.column .grip { width: 38px; height: 4px; }
+:root.column .divider:hover .grip { width: 64px; height: 5px; }
+:root.column.dragging, :root.column.dragging * { cursor: row-resize !important; }
+:root.column.dragging .grip { height: 4px; width: calc(100% - 12px); }
+:root.dragging .grip { width: 4px; height: calc(100% - 12px); background: var(--grip-hot); box-shadow: 0 0 14px color-mix(in srgb, var(--grip-hot) 55%, transparent); }
+@media (prefers-reduced-motion: reduce) { .ring, .divider, .grip { transition: none; } }
