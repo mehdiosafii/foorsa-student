@@ -40,7 +40,10 @@ async function one(arch) {
       LSMinimumSystemVersion: '12.0',
       NSHumanReadableCopyright: '© 2026 Foorsa',
       // Foorsa uses only the system's HTTPS: no export compliance documents (App Store Connect asks otherwise).
-      ITSAppUsesNonExemptEncryption: false
+      ITSAppUsesNonExemptEncryption: false,
+      // Mac App Store Electron names its Mach ports "<team>.<bundle id>…"; the sandbox only lets it
+      // register names under its application group, so without this it is refused and quits at launch.
+      ElectronTeamID: 'G865J7CMBG',
     }
   });
   const app = path.join(appPath, 'Foorsa.app');
