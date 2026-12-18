@@ -168,7 +168,7 @@ jobs:
           python3 scripts/app_store_connect.py ensure-internal-group ma.foorsa.crm "$TESTER_GROUP" --mac off
 
       - name: Keep the build for a look
-        if: always()
+        if: always() && env.ARCHIVE != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: foorsa-desktop-mas-${{ github.run_number }}

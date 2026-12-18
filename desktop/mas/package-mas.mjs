@@ -86,8 +86,22 @@ function addNotifier(app, version, build) {
 `);
 }
 
+// Electron's own signatures differ between the two architectures' copies, and the merge wants every
+// non-binary file identical. Everything is signed again afterwards (sign-adhoc.sh, then Apple), so
+// the old signature folders go first.
+function dropSignatureFolders(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, entry.name);
+    if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+    if (entry.name === '_CodeSignature') fs.rmSync(p, { recursive: true, force: true });
+    else dropSignatureFolders(p);
+  }
+}
+
 const arm64 = await one('arm64');
 const x64 = await one('x64');
+dropSignatureFolders(arm64);
+dropSignatureFolders(x64);
 const universal = path.join(out, 'Foorsa.app');
 fs.rmSync(universal, { recursive: true, force: true });
 await makeUniversalApp({
