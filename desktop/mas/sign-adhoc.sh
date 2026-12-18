@@ -8,15 +8,17 @@ set -euo pipefail
 app="${1:?usage: sign-adhoc.sh <Foorsa.app>}"
 here=$(cd "$(dirname "$0")" && pwd)
 inherit="$here/entitlements.inherit.plist"
-fw="$app/Contents/Frameworks"
+# Frameworks (Electron, its helpers, the notifier) and Library (the login item helper).
+roots=()
+for d in "$app/Contents/Frameworks" "$app/Contents/Library"; do [[ -d "$d" ]] && roots+=("$d"); done
 sign() { codesign --force --sign - --timestamp=none "$@"; }
 # Loose libraries and executables first, then the bundles that hold them, deepest first.
 while IFS= read -r -d '' f; do
   if file -b "$f" | grep -q 'Mach-O'; then sign --entitlements "$inherit" "$f"; fi
-done < <(find "$fw" -type f \( -name '*.dylib' -o -name '*.so' -o -name '*.node' -o -perm -111 \) -not -path '*/_CodeSignature/*' -print0)
+done < <(find "${roots[@]}" -type f \( -name '*.dylib' -o -name '*.so' -o -name '*.node' -o -perm -111 \) -not -path '*/_CodeSignature/*' -print0)
 while IFS= read -r b; do
   sign --entitlements "$inherit" "$b"
-done < <(find "$fw" -type d \( -name '*.framework' -o -name '*.app' \) -print | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2-)
+done < <(find "${roots[@]}" -type d \( -name '*.framework' -o -name '*.app' \) -print | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2-)
 sign --entitlements "$here/entitlements.plist" "$app"
 codesign --verify --deep --strict "$app"
 echo "Signed ad hoc: $app"
