@@ -6,6 +6,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foorsa_student/src/push_registration.dart';
 
+// Keep the simulated clock independent of file I/O.
+class _RecordedProblems extends PushProblems {
+  final reasons = <String>[];
+
+  @override
+  Future<void> report(String reason) async => reasons.add(reason);
+}
+
 /// A phone for the registration, without Firebase.
 class FakePlatform implements PushPlatform {
   FakePlatform({this.isIOS = true});
@@ -15,6 +23,7 @@ class FakePlatform implements PushPlatform {
   Object? initError;
   int initCalls = 0;
   PushPermission answer = PushPermission.granted;
+  Duration permissionDelay = Duration.zero;
   PushPermission system = PushPermission.notDetermined;
   final asked = <bool>[];
   bool autoInit = false;
@@ -43,6 +52,7 @@ class FakePlatform implements PushPlatform {
   @override
   Future<PushPermission> permission({required bool ask}) async {
     asked.add(ask);
+    if (permissionDelay > Duration.zero) await Future<void>.delayed(permissionDelay);
     return answer;
   }
 
@@ -259,6 +269,50 @@ void main() {
     expect(device['token'], 'apns:apns-token');
     await settle();
     expect(sent, ['push: token failed: timeout (registered with Apple)']);
+  });
+
+  testWidgets('a slow permission answer still returns the Apple fallback before the portal gives up', (tester) async {
+    final platform = FakePlatform()
+      ..permissionDelay = const Duration(seconds: 43)
+      ..tokenHangs = true;
+    final reports = _RecordedProblems();
+    final push = PushRegistration(platform, reports, now: tester.binding.clock.now);
+    final answers = <Map<String, dynamic>>[];
+    unawaited(push.token(requestPermission: true, callsEnabled: true).then(answers.add));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 43));
+    expect(platform.unanswered, hasLength(1));
+    expect(answers, isEmpty);
+    await tester.pump(const Duration(seconds: 12));
+    expect(answers.single['token'], 'apns:apns-token');
+    expect(answers.single['voipToken'], platform.voip);
+    expect(platform.asked, [true]);
+    expect(reports.reasons, ['push: token failed: timeout (registered with Apple)']);
+
+    // A shortened wait must not put Firebase into its ten-minute quiet period.
+    platform
+      ..permissionDelay = Duration.zero
+      ..tokenHangs = false;
+    final next = await push.token(requestPermission: false, callsEnabled: true);
+    expect(next['token'], platform.fcm);
+    expect(next['apnsToken'], platform.apns);
+    expect(platform.asked, [true, false]);
+  });
+
+  testWidgets('late Apple and silent call tokens share the same bridge deadline', (tester) async {
+    final platform = FakePlatform()
+      ..permissionDelay = const Duration(seconds: 44)
+      ..apnsAfter = 18 // Nine seconds of polling.
+      ..tokenHangs = true
+      ..voipHangs = true;
+    final push = PushRegistration(platform, _RecordedProblems(), now: tester.binding.clock.now);
+    final answers = <Map<String, dynamic>>[];
+    unawaited(push.token(requestPermission: true, callsEnabled: true).then(answers.add));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 55));
+    expect(answers.single['token'], 'apns:apns-token');
+    expect(answers.single['voipToken'], isNull);
+    expect(platform.asked, [true]);
   });
 
   test('an Android phone that cannot reach Google says so, with nothing to register', () async {
