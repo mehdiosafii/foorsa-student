@@ -264,6 +264,16 @@ class PushRegistration {
     required bool callsEnabled,
     required void Function(String step) at,
   }) async {
+    // The portal stops listening after 60 seconds. A slow permission answer
+    // and a full Firebase wait can otherwise lose an already usable Apple
+    // token. Leave five seconds for the bridge to deliver the answer.
+    final deadline = _now().add(const Duration(seconds: 55));
+    Duration remaining(Duration limit, {Duration reserve = Duration.zero}) {
+      final left = deadline.difference(_now()) - reserve;
+      if (left.isNegative) return Duration.zero;
+      return left < limit ? left : limit;
+    }
+
     final error = await ensureReady();
     if (error != null) {
       _report('push: Firebase not configured: $error');
@@ -286,14 +296,14 @@ class PushRegistration {
     String? apns;
     if (platform.isIOS) {
       at('APNs token');
-      final deadline = _now().add(apnsWait);
-      apns = await platform.apnsToken().timeout(pluginWait);
-      while (apns == null && _now().isBefore(deadline)) {
-        await Future<void>.delayed(apnsPoll);
-        apns = await platform.apnsToken().timeout(pluginWait);
+      final pollUntil = _now().add(remaining(apnsWait));
+      apns = await platform.apnsToken().timeout(remaining(pluginWait));
+      while (apns == null && _now().isBefore(pollUntil)) {
+        await Future<void>.delayed(remaining(apnsPoll));
+        apns = await platform.apnsToken().timeout(remaining(pluginWait));
       }
       if (apns == null) {
-        final apnsError = await platform.apnsError().timeout(pluginWait, onTimeout: () => null);
+        final apnsError = await platform.apnsError().timeout(remaining(pluginWait), onTimeout: () => null);
         _report(apnsError == null ? 'push: APNs token never arrived' : 'push: APNs token never arrived: $apnsError');
         return {
           'token': null,
@@ -316,13 +326,16 @@ class PushRegistration {
         if (found != null && found.isNotEmpty) _fcmTimedOutAt = null;
       }, onError: (Object _) {}).whenComplete(() => _fcmProbe = null);
     } else {
+      final wait = apns == null ? fcmWait : remaining(fcmWait, reserve: pluginWait);
       try {
-        token = await _fetchToken().timeout(fcmWait);
+        token = await _fetchToken().timeout(wait);
         _fcmTimedOutAt = null;
         if (token == null || token.isEmpty) failure = 'empty';
       } on TimeoutException {
         failure = 'timeout';
-        _fcmTimedOutAt = _now();
+        // A shortened wait says nothing about Google's reachability. Allow
+        // the next registration to try for the full interval again.
+        _fcmTimedOutAt = wait == fcmWait ? _now() : null;
       } catch (error) {
         failure = describePushError(error);
       }
@@ -330,7 +343,7 @@ class PushRegistration {
     String? voip;
     if (failure == null || (platform.isIOS && apns != null)) {
       try {
-        voip = await platform.voipToken().timeout(pluginWait, onTimeout: () => null);
+        voip = await platform.voipToken().timeout(remaining(pluginWait), onTimeout: () => null);
       } catch (_) {
         voip = null;
       }
