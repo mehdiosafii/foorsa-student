@@ -35,10 +35,15 @@ import flutter_callkit_incoming
     // reached the app.
     UNUserNotificationCenter.current().delegate = self as UNUserNotificationCenterDelegate
     let result = super.application(application, didFinishLaunchingWithOptions: launchOptions)
-    let registry = PKPushRegistry(queue: .main)
-    registry.delegate = self
-    registry.desiredPushTypes = [.voIP]
-    voipRegistry = registry
+    // Adviser calls ring a closed iPhone through PushKit. The public app,
+    // Foorsa: Study in China, is built without the voip background mode
+    // (public-app/apply.py) and asks Apple for nothing.
+    if (Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String])?.contains("voip") == true {
+      let registry = PKPushRegistry(queue: .main)
+      registry.delegate = self
+      registry.desiredPushTypes = [.voIP]
+      voipRegistry = registry
+    }
     return result
   }
 

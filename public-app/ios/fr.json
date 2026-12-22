@@ -1,0 +1,8 @@
+{
+  "NSCameraUsageDescription": "Foorsa utilise l’appareil photo quand un étudiant Foorsa scanne un document ou prend sa photo d’identité pour son dossier.",
+  "NSFaceIDUsageDescription": "Utilisez Face ID pour vous connecter à votre compte Foorsa sur cet appareil.",
+  "NSLocationWhenInUseUsageDescription": "Foorsa utilise votre position pendant que vous utilisez l’application, pour les heures de prière et la Qibla. Elle reste sur votre téléphone.",
+  "NSMicrophoneUsageDescription": "Foorsa utilise le micro pour vous entendre dans les conversations de Traduction, que votre téléphone comprend lui-même. Les étudiants Foorsa l’utilisent aussi pour les messages vocaux, les appels avec leur conseiller et les vidéos de présentation.",
+  "NSMotionUsageDescription": "Foorsa utilise la façon dont vous tenez votre téléphone pour orienter la boussole de la Qibla.",
+  "NSPhotoLibraryUsageDescription": "Foorsa permet à un étudiant Foorsa de choisir une photo ou une vidéo à ajouter à son dossier."
+}

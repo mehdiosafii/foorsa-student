@@ -78,18 +78,18 @@ const _scannerExpired = Words(
     'انتهت صلاحية الاتصال بالماسح الضوئي. أغلق وثيقتك ثم افتحها من جديد '
         'لإعادة المحاولة.');
 const _cameraAccess = Words(
-    'Allow camera access for Foorsa Student in Settings, then try again.',
-    'Autorisez l’accès à l’appareil photo pour Foorsa Student dans les '
+    'Allow camera access for ${AppConfig.appName} in Settings, then try again.',
+    'Autorisez l’accès à l’appareil photo pour ${AppConfig.appName} dans les '
         'Réglages, puis réessayez.',
-    'اسمح لتطبيق Foorsa Student بالوصول إلى الكاميرا من الإعدادات، ثم أعد '
+    'اسمح لتطبيق ${AppConfig.appName} بالوصول إلى الكاميرا من الإعدادات، ثم أعد '
         'المحاولة.');
 const _cameraCouldNotOpen = Words(
     'The document camera could not open. Please try again.',
     'L’appareil photo n’a pas pu s’ouvrir. Veuillez réessayer.',
     'تعذّر فتح كاميرا الوثائق. يرجى إعادة المحاولة.');
-const _savedInFiles = Words('Saved in Files › Foorsa Student',
-    'Enregistré dans Fichiers › Foorsa Student',
-    'تم الحفظ في الملفات › Foorsa Student');
+const _savedInFiles = Words('Saved in Files › ${AppConfig.appName}',
+    'Enregistré dans Fichiers › ${AppConfig.appName}',
+    'تم الحفظ في الملفات › ${AppConfig.appName}');
 const _savedInDownloads = Words('Saved in Downloads',
     'Enregistré dans Téléchargements', 'تم الحفظ في التنزيلات');
 const _open = Words('Open', 'Ouvrir', 'فتح');
@@ -1201,7 +1201,9 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
         final invite = Map<String, dynamic>.from(args[0] as Map);
         if (!validStudentCall(invite)) return {'ok': false};
         await showStudentCall(invite);
-        return {'ok': true};
+        // Only a phone that rang says so: told yes, the page does not ring
+        // itself, and on Android nothing would.
+        return {'ok': nativeAdviserCalls};
       case 'getPushToken':
         if (!_isTrustedPortal(await _controller?.getUrl()) || (args[0] as Map)['nonce'] != _scannerNonce) {
           // Asked before this page had the session (or with an old one): hand

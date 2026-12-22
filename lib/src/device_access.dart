@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'app_language.dart';
+import 'config.dart';
 import 'student_calls.dart';
 
 /// What the reminder says, in the student's language.
@@ -41,10 +42,10 @@ const _later = Words(
     'ستُعرض عليك الأذونات الناقصة مجددًا عند فتح التطبيق في المرة القادمة.');
 const _continue = Words('Continue', 'Continuer', 'متابعة');
 const _openSettings = Words(
-    'Open your phone Settings, then Foorsa Student, to allow access.',
-    'Ouvrez les Réglages de votre téléphone, puis Foorsa Student, pour '
+    'Open your phone Settings, then ${AppConfig.appName}, to allow access.',
+    'Ouvrez les Réglages de votre téléphone, puis ${AppConfig.appName}, pour '
         'autoriser l’accès.',
-    'افتح إعدادات هاتفك، ثم Foorsa Student، للسماح بالوصول.');
+    'افتح إعدادات هاتفك، ثم ${AppConfig.appName}، للسماح بالوصول.');
 const _blocked = Words('Access is blocked. Tap Settings to enable it.',
     'L’accès est bloqué. Touchez Réglages pour l’activer.',
     'الوصول محظور. اضغط على الإعدادات لتفعيله.');

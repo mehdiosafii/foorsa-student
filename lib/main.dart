@@ -38,7 +38,10 @@ Future<void> main() async {
   // from the first frame (app_language.dart). Another small file.
   await ShellLanguage.instance.load();
   // First-time downloaders board through the onboarding; an update does not.
-  final firstLaunch = await OnboardingStore().shouldShow();
+  // The public app has none: the onboarding asks for the camera and speaks of
+  // a student's papers, and its first screen is the portal's own.
+  final firstLaunch =
+      !AppConfig.publicApp && await OnboardingStore().shouldShow();
   // And its sounds, behind the native splash, so the intro's starts with its
   // first frame: the intro is loaded first and the rest load behind it. Never
   // more than a moment; a late intro joins the picture where it has got to.
@@ -74,7 +77,7 @@ class FoorsaStudentApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Foorsa Student',
+      title: AppConfig.appName,
       // Every screen of the app, and every dialog over it, speaks the
       // student's language (app_language.dart).
       builder: (context, child) => ListenableBuilder(
@@ -97,7 +100,9 @@ class FoorsaStudentApp extends StatelessWidget {
         // (onboarding/glass.dart).
         bakeGlass: Platform.isAndroid,
         child: DeviceAccess(
-          suppressed: firstLaunch,
+          // The public app never asks ahead: a converter needs no camera, and
+          // each tool asks for what it uses when it is used.
+          suppressed: firstLaunch || AppConfig.publicApp,
           // Its reminder comes in once the web view is on the screen, not
           // while it is made.
           after: PortalHandover.instance.webViewSettled,

@@ -1,0 +1,58 @@
+# Checks that Foorsa Student's source still turns into the public app, Foorsa:
+# Study in China (public-app/), and that it builds for Android; keeps a test APK
+# of each change. Releases to Google Play run in google-play.yml (its
+# public-publish job), the only workflow Google's Workload Identity trusts.
+name: Public app Android
+
+on:
+  pull_request:
+    paths: ['public-app/**', 'lib/**', 'ios/**', 'android/**', 'assets/**', 'third_party/**', pubspec.yaml, pubspec.lock, .github/workflows/public-android.yml]
+  push:
+    branches: [main]
+    paths: ['public-app/**', 'lib/**', 'ios/**', 'android/**', 'assets/**', 'third_party/**', pubspec.yaml, pubspec.lock, .github/workflows/public-android.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: 3.47.5
+          channel: stable
+          cache: true
+      - name: Turn this checkout into the public app
+        run: |
+          python3 -m unittest discover -s public-app/tests
+          python3 public-app/apply.py
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test public-app/tests
+      - name: Build the Google Play bundle (unsigned)
+        run: flutter build appbundle --release
+      # Signed with the debug key, so it installs on a test phone; a release
+      # is only ever signed with the Play upload key (google-play.yml).
+      - name: Build a test APK
+        run: flutter build apk --debug --target-platform android-arm64
+      - name: Save the test APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: foorsa-study-in-china-android-${{ github.sha }}
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

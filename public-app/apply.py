@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Turns this checkout of Foorsa Student into the public app, Foorsa: Study in China.
+
+  python3 public-app/apply.py
+
+The two apps are one source: the same shell around the same portal. This gives the checkout the
+public app's identity (name, bundle id, icon, version, what it says when it asks for a permission)
+and takes out what it does not have (push notifications and calls that ring a closed phone: it is not
+registered with Firebase). Run by the release workflows on their own checkout, or on a copy to try
+it; never commit what it changes (`git checkout .` puts it back).
+
+Every place it changes must be there exactly as expected, or it stops: a file that moved on must not
+quietly ship an app with the other one's name.
+"""
+import json
+import plistlib
+import re
+import shutil
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+NAME = 'Foorsa'
+STUDENT_NAME = 'Foorsa Student'
+BUNDLE_ID = 'ma.foorsa.studyinchina'
+STUDENT_BUNDLE_ID = 'ma.foorsa.foorsaStudent'
+STUDENT_PACKAGE = 'ma.foorsa'
+VERSION = re.compile(r'^version: (\d+\.\d+\.\d+\+\d+)$', re.M)
+
+
+class Unexpected(SystemExit):
+    pass
+
+
+def replace(path, old, new, times):
+    text = path.read_text(encoding='utf-8')
+    found = text.count(old)
+    if found != times:
+        raise Unexpected(f'{path}: expected {old!r} {times} time(s), found {found}. Bring public-app/apply.py up to date.')
+    path.write_text(text.replace(old, new), encoding='utf-8')
+
+
+def version():
+    match = VERSION.search((HERE / 'version.yaml').read_text(encoding='utf-8'))
+    if not match:
+        raise Unexpected('public-app/version.yaml must say version: 1.0.0+1')
+    return match.group(1)
+
+
+def words(language):
+    return json.loads((HERE / 'ios' / f'{language}.json').read_text(encoding='utf-8'))
+
+
+def shared(root):
+    pubspec = root / 'pubspec.yaml'
+    text, count = VERSION.subn(f'version: {version()}', pubspec.read_text(encoding='utf-8'))
+    if count != 1:
+        raise Unexpected(f'{pubspec}: expected one version line, found {count}')
+    pubspec.write_text(text, encoding='utf-8')
+    replace(root / 'lib/src/config.dart', "bool.fromEnvironment('FOORSA_PUBLIC_APP', defaultValue: false)",
+            "bool.fromEnvironment('FOORSA_PUBLIC_APP', defaultValue: true)", 1)
+
+
+def ios(root):
+    runner = root / 'ios/Runner'
+    # Three configurations of the app and three of its tests.
+    project = root / 'ios/Runner.xcodeproj/project.pbxproj'
+    replace(project, STUDENT_BUNDLE_ID, BUNDLE_ID, 6)
+    # Foorsa Student's release signs with its own profile. This one is signed by Apple in the cloud
+    # (public-testflight.yml), as the Foorsa CRM app is.
+    for setting in ('"CODE_SIGN_STYLE[sdk=iphoneos*]" = Manual;',
+                    '"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Distribution";',
+                    '"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "Foorsa Student App Store";'):
+        replace(project, f'\t\t\t\t{setting}\n', '', 1)
+
+    info_path = runner / 'Info.plist'
+    info = plistlib.loads(info_path.read_bytes())
+    if info.get('CFBundleDisplayName') != STUDENT_NAME:
+        raise Unexpected('Info.plist: the display name is not Foorsa Student')
+    info['CFBundleDisplayName'] = NAME
+    # No push and no call that rings a closed phone, so nothing runs in the background. The app
+    # delegate starts PushKit only where `voip` is listed.
+    info.pop('UIBackgroundModes')
+    english = words('en')
+    asked = {key for key in info if key.endswith('UsageDescription')}
+    if asked != set(english):
+        raise Unexpected(f'Info.plist asks for {sorted(asked ^ set(english))}, which public-app/ios/*.json does not match')
+    info.update(english)
+    left = [key for key, value in info.items() if isinstance(value, str) and STUDENT_NAME in value]
+    if left:
+        raise Unexpected(f'Info.plist still says {STUDENT_NAME} in {left}')
+    info_path.write_bytes(plistlib.dumps(info, sort_keys=False))
+    for language in ('fr', 'ar'):
+        translated = words(language)
+        if set(translated) != asked:
+            raise Unexpected(f'public-app/ios/{language}.json does not say what en.json says')
+        lines = ''.join(f'"{key}" = {json.dumps(value, ensure_ascii=False)};\n\n' for key, value in translated.items())
+        (runner / f'{language}.lproj/InfoPlist.strings').write_text(lines, encoding='utf-8')
+
+    entitlements_path = runner / 'Runner.entitlements'
+    entitlements = plistlib.loads(entitlements_path.read_bytes())
+    entitlements.pop('aps-environment')
+    entitlements_path.write_bytes(plistlib.dumps(entitlements, sort_keys=False))
+
+    # The document camera's own words, a table keyed by its English: both files together.
+    replace(runner / 'DocumentScanner.swift', STUDENT_NAME, NAME, 2)
+    replace(runner / 'ScannerGeometry.swift', STUDENT_NAME, NAME, 3)
+
+    icons = runner / 'Assets.xcassets/AppIcon.appiconset'
+    shutil.rmtree(icons)
+    shutil.copytree(HERE / 'icons/AppIcon.appiconset', icons)
+
+
+def android(root):
+    app = root / 'android/app'
+    replace(app / 'build.gradle', f'applicationId = "{STUDENT_PACKAGE}"', f'applicationId = "{BUNDLE_ID}"', 1)
+    replace(app / 'src/main/AndroidManifest.xml', f'android:label="{STUDENT_NAME}"', f'android:label="{NAME}"', 1)
+    # Firebase's file names the apps it knows, and the build stops on one it does not. Without the
+    # file the Firebase plugin is left out (the last line of build.gradle).
+    (app / 'google-services.json').unlink()
+    res = app / 'src/main/res'
+    for picture in sorted((HERE / 'icons/android').glob('*/*.png')):
+        target = res / picture.relative_to(HERE / 'icons/android')
+        if not target.exists():
+            raise Unexpected(f'{target} is not in Foorsa Student: its icon is made another way now')
+        shutil.copyfile(picture, target)
+    replace(res / 'values/colors.xml', '<color name="ic_launcher_background">#FFFFFF</color>',
+            '<color name="ic_launcher_background">#112945</color>', 1)
+    notes = root / 'android/play-release-notes'
+    shutil.rmtree(notes)
+    shutil.copytree(HERE / 'play-release-notes', notes)
+
+
+def main(root):
+    shared(root)
+    ios(root)
+    android(root)
+    print(f'This checkout is now {NAME} ({BUNDLE_ID}) {version()}.')
+
+
+if __name__ == '__main__':
+    main(Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else HERE.parent)
