@@ -1,2 +1,2 @@
-submit-latest 1.2.44+76
-Asked 26 Nov 2026 by the owner ("push the update to foorsa app for all", then "You get all and do all"): 1.2.44 (76), built with Xcode 27 so the app fills both iPhone Duo screens. App Review's demo account is back (applicant 5603).
+submit-latest 1.2.45+77
+Asked 22 Dec 2026 by the owner ("fix all , and than push the update live , and ask everyone to update"): 1.2.45 (77), the student's page stays open under the iPhone scanner, and it comes back where it was after the phone closes it.
