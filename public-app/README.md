@@ -49,7 +49,8 @@ Raise `version:` in `public-app/version.yaml` on `main`, and only that:
 
 - `public-testflight.yml` builds the iPhone app, signs it in the cloud, uploads it to TestFlight and
   gives the "Foorsa team" group access. Until the App Store Connect record exists it builds, signs and
-  ends with a warning; after creating the record, start it with Run workflow in the Actions tab.
+  ends with a warning; after creating the record, start it with Run workflow in the Actions tab. When
+  GitHub has no Mac free, `testflight-retry.yml` asks again until it gets one.
 - `google-play.yml` (`public-version`, `public-publish`) builds the Android bundle and sends it to
   internal testing. Until the Play Console app exists it saves the bundle and ends with a warning.
   From internal testing, a release is sent to production in Play Console.

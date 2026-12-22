@@ -14,11 +14,18 @@ say() { echo "$1"; [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$1" >> "$GITHUB_ST
 
 read -r path branch event attempt sha < <(gh api "repos/$repo/actions/runs/$run" \
   --jq '[(.path|split("@")[0]), .head_branch, .event, .run_attempt, .head_sha] | join(" ")')
-if [ "$path" != .github/workflows/testflight.yml ] || [ "$branch" != main ] || [ "$event" != push ]; then
+# The file that says each app's version, and what starts a release of it. The public app's first one is
+# started by hand, once its App Store Connect record exists (public-app/README.md).
+case "$path:$event" in
+  .github/workflows/testflight.yml:push) version_file=pubspec.yaml ;;
+  .github/workflows/public-testflight.yml:push|.github/workflows/public-testflight.yml:workflow_dispatch) version_file=public-app/version.yaml ;;
+  *) version_file= ;;
+esac
+if [ -z "$version_file" ] || [ "$branch" != main ]; then
   echo "::error::Run $run is not a TestFlight release from main"; exit 1
 fi
 
-version_at() { gh api "repos/$repo/contents/pubspec.yaml?ref=$1" --jq .content | base64 -d | grep -m1 '^version:'; }
+version_at() { gh api "repos/$repo/contents/$version_file?ref=$1" --jq .content | base64 -d | grep -m1 '^version:'; }
 if [ "$(version_at "$sha")" != "$(version_at main)" ]; then
   say "main has moved past this version: run $run is left as it is."; exit 0
 fi
