@@ -47,6 +47,71 @@ void main() {
     expect(recovery.restartPending, isFalse);
   });
 
+  group('a page the phone took back while the student was away is not a crash', () {
+    late DateTime now;
+    late AppPresence presence;
+    setUp(() {
+      now = DateTime(2026, 12, 22, 10);
+      presence = AppPresence(now: () => now);
+    });
+
+    test('in the student\'s hands it is, a system prompt over the app included', () {
+      expect(presence.wasAway, isFalse);
+      presence.lifecycleChanged(AppLifecycleState.inactive);
+      presence.lifecycleChanged(AppLifecycleState.resumed);
+      expect(presence.wasAway, isFalse);
+    });
+
+    test('Android says it with the app away, an iPhone as the app comes back', () {
+      for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        presence.lifecycleChanged(state);
+      }
+      expect(presence.wasAway, isTrue);
+      now = now.add(const Duration(hours: 3));
+      for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        presence.lifecycleChanged(state);
+      }
+      expect(presence.wasAway, isTrue);
+      now = now.add(const Duration(seconds: 4));
+      expect(presence.wasAway, isTrue);
+      now = now.add(const Duration(seconds: 1));
+      expect(presence.wasAway, isFalse, reason: 'five seconds after coming back, the page was in use');
+    });
+
+    test('a phone whose clock went back is not away for good', () {
+      presence.lifecycleChanged(AppLifecycleState.paused);
+      presence.lifecycleChanged(AppLifecycleState.resumed);
+      now = now.subtract(const Duration(hours: 1));
+      expect(presence.wasAway, isFalse);
+    });
+
+    test('the board is told which it was, and a render crash is always a crash', () {
+      const ended = 'content process terminated';
+      expect(pageGoneReport(ended, away: false, scanning: false), 'Web view stopped: $ended');
+      expect(pageGoneReport(ended, away: false, scanning: true), 'Web view stopped while scanning: $ended');
+      expect(pageGoneReport(ended, away: true, scanning: false), 'Web view reclaimed in the background: $ended');
+      expect(pageGoneReport(ended, away: true, scanning: true), 'Web view reclaimed in the background: $ended');
+      expect(pageGoneReport('render process crashed', away: true, scanning: false, crashed: true),
+          'Web view stopped: render process crashed');
+    });
+
+    test('the shell tells it where the app is, and asks before reporting', () {
+      final shell = File('lib/src/shell_page.dart').readAsStringSync();
+      final lifecycle = shell.substring(shell.indexOf('void didChangeAppLifecycleState'));
+      expect(lifecycle.indexOf('_presence.lifecycleChanged(state);'), inInclusiveRange(0, 120));
+      expect(shell, contains('pageGoneReport(why, away: _presence.wasAway, scanning: _scanInProgress, crashed: crashed)'));
+      expect(shell, contains('crashed: detail.didCrash));'));
+    });
+  });
+
+  test('the iPhone scanner opens over the page, never in its place', () {
+    final scanner = File('ios/Runner/FoorsaScannerViewController.swift').readAsStringSync();
+    expect(scanner, contains('modalPresentationStyle = .overFullScreen'));
+    expect(scanner, isNot(contains('modalPresentationStyle = .fullScreen')));
+    expect(scanner, contains('modalPresentationCapturesStatusBarAppearance = true'));
+    expect(scanner, contains('view.accessibilityViewIsModal = true'));
+  });
+
   test('a page that keeps dying is reloaded three times in two minutes, then left to the retry', () {
     final recovery = WebViewRecovery(home);
     final start = DateTime(2026, 10, 31, 22);

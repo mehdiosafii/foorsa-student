@@ -224,3 +224,45 @@ narrow; where the SDK has no such fonts they are skipped, Arabic alone where
 only its face is missing. What only a phone can confirm: the screens as the
 phone itself draws them when it is turned, and iOS's own largest text sizes,
 which go past x2.
+
+## The scanner took the page with it (1.2.45)
+
+The owner, 22 Dec 2026: "many crashes are happening". The crash board held 181
+iPhone and 90 Android `Web view stopped` reports since 9 Dec, on every iOS from
+15.8 to 27.3 and every Android from 12 to 16, so no one system was at fault.
+Read against the sessions of the same minutes (a report names no student), they
+were two different things:
+
+- **About three in four of the iPhone's came as the student returned to the
+  app**, most after ten minutes to several hours away; on Android 61 of 90 came
+  with the app away. The phone had taken back the page of an app nobody was
+  looking at, as phones do, and the page was loaded again on return. Nothing was
+  lost. They are reported as `Web view reclaimed in the background: …` now
+  (`AppPresence`, `pageGoneReport`), and the board lists them apart from crashes
+  (`isRoutineReport`, `shared/studentAppAnalytics.ts` in foorsa-reward). Android
+  says it with the app away; an iPhone hears of it only as the app comes back, so
+  a page found gone within five seconds of coming back counts as gone meanwhile.
+  A renderer that crashed by itself is a crash wherever the student was.
+- **The iPhone's others were nearly all on Documents, 4 to 40 seconds after the
+  page went out of sight, with the student still in the app.** That is the
+  scanner. It was presented `.fullScreen`, which takes the presenter's view, and
+  the web view in it, out of the window. WebKit then lets go of the page's
+  foreground priority, iOS suspends its process, and the memory the camera and
+  Vision ask for ends it. The student finished the scan and came back to a page
+  that had been closed: the scan went to nobody (`callingNonce` no longer
+  matched). The scanner is presented `.overFullScreen` now: it covers the same
+  screen, and the page under it stays in the window, visible and in the
+  foreground. (`.fullScreen` also told Flutter the app was `paused` for as long
+  as the scanner was open.)
+
+`tools/scanner_presentation_probe.swift` asks it of UIKit and WebKit on a
+simulator (`scanner-native-checks.yml`): under a `.fullScreen` screen the web
+view is out of the window and its page `hidden`; under the scanner it is in the
+window and `visible`. A death with the scanner open says so
+(`Web view stopped while scanning: …`), so the board shows whether any remain.
+
+Android's scanner is a route of the app's own and its renderer keeps its
+priority (WebView's default policy is important, not waived when hidden), so
+nothing changed there but the words. When a page does go during a scan, on any
+build, the portal says so and opens that paper's chooser again
+(`src/portal/interruptedScan.ts` in foorsa-reward).

@@ -179,6 +179,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   /// The page to come back to when the web view dies or a load fails
   /// (web_view_recovery.dart): never Home while a page was open.
   final WebViewRecovery _recovery = WebViewRecovery(Uri.parse(AppConfig.baseUrl));
+  final AppPresence _presence = AppPresence();
   /// Bumped to build a new web view: Android's is unusable once its render
   /// process is gone.
   int _webViewGeneration = 0;
@@ -642,6 +643,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _presence.lifecycleChanged(state);
     _startWatch.lifecycleChanged(state);
     _reloadWatch?.lifecycleChanged(state);
     if (_recovery.restartPending) unawaited(_resumePage(state));
@@ -653,10 +655,12 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
     _reloadWatch = null;
   }
 
-  Future<void> _webViewDied(String why, {required bool rebuild}) async {
+  Future<void> _webViewDied(String why, {required bool rebuild, bool crashed = false}) async {
     if (!mounted) return;
     _stopReloadWatch();
-    unawaited(CrashReports.instance.report('Web view stopped: $why', screen: _recovery.pageToReload().toString()));
+    unawaited(CrashReports.instance.report(
+        pageGoneReport(why, away: _presence.wasAway, scanning: _scanInProgress, crashed: crashed),
+        screen: _recovery.pageToReload().toString()));
     _loadStartedAt = null;
     if (rebuild) {
       // No bridge or pending handover may use a dead Android renderer.
@@ -1656,7 +1660,8 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                   if (!identical(controller.platform, _controller?.platform)) return;
                   unawaited(_webViewDied(
                       detail.didCrash ? 'render process crashed' : 'render process killed for memory',
-                      rebuild: true));
+                      rebuild: true,
+                      crashed: detail.didCrash));
                 },
                 onPermissionRequest: _onPermissionRequest,
                 onGeolocationPermissionsShowPrompt: _onGeolocationPrompt,

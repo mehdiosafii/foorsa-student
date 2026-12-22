@@ -68,3 +68,50 @@ jobs:
             ios/Runner/ScannerContentClarity.swift ios/Runner/ScannerImageProcessor.swift \
             ios/Runner/ScannerTextReading.swift ios/Runner/ScannerLiveTextReader.swift \
             ios/Runner/FoorsaScannerViewController.swift
+
+      # The scanner must open over the student's page, not in its place: out of
+      # the window, the page loses its priority and iOS ends it under the
+      # camera (docs/web-view-recovery.md). Asked of UIKit and WebKit on a
+      # simulator, which has no camera: only the presentation is under test.
+      - name: The page stays on screen under the scanner (simulator)
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/scanner-probe"; app="$out/Probe.app"; mkdir -p "$app"
+          cp tools/scanner_presentation_probe.swift "$out/main.swift"
+          sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          xcrun --sdk iphonesimulator swiftc -sdk "$sdk" -target "$(uname -m)-apple-ios15.0-simulator" \
+            ios/Runner/ScannerGeometry.swift ios/Runner/ScannerRectangleDetector.swift \
+            ios/Runner/ScannerContentClarity.swift ios/Runner/ScannerImageProcessor.swift \
+            ios/Runner/ScannerTextReading.swift ios/Runner/ScannerLiveTextReader.swift \
+            ios/Runner/FoorsaScannerViewController.swift "$out/main.swift" -o "$app/Probe"
+          cat > "$app/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleIdentifier</key><string>ma.foorsa.scannerprobe</string>
+            <key>CFBundleExecutable</key><string>Probe</string>
+            <key>CFBundleName</key><string>Probe</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>1.0</string>
+            <key>CFBundleVersion</key><string>1</string>
+            <key>MinimumOSVersion</key><string>15.0</string>
+            <key>LSRequiresIPhoneOS</key><true/>
+            <key>UILaunchScreen</key><dict/>
+            <key>UIApplicationSceneManifest</key><dict>
+              <key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+            <key>NSCameraUsageDescription</key><string>Scanner check</string>
+          </dict></plist>
+          PLIST
+          codesign --force --sign - "$app"
+          device="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          found = [(runtime, d["udid"]) for runtime, devices in json.load(sys.stdin)["devices"].items()
+                   if ".iOS-" in runtime for d in devices if d["name"].startswith("iPhone")]
+          print(sorted(found)[-1][1])')"
+          xcrun simctl boot "$device" || true
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$app"
+          xcrun simctl launch --console-pty "$device" ma.foorsa.scannerprobe | tee "$out/log.txt" || true
+          xcrun simctl shutdown "$device" || true
+          grep -q 'PROBE OK' "$out/log.txt"
