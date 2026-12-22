@@ -10,6 +10,7 @@ on:
       - 'scripts/app_store_listing.py'
       - 'scripts/app_store_connect.py'
       - 'scripts/tests/**'
+      - 'scripts/testflight_retry.sh'
       - 'store/app-store/**'
       - '.github/workflows/app-store-listing.yml'
       - '.github/workflows/app-store-listing-checks.yml'

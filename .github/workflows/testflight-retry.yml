@@ -1,0 +1,44 @@
+# Asks again for a Mac when GitHub had none for a TestFlight release.
+#
+# Since early December 2026 GitHub often has no free `xcode-27` machine: the job waits about a
+# quarter of an hour, then ends "The job was not acquired by Runner of type hosted even after
+# multiple attempts" with no machine and no step run (22 Dec 2026, 1.2.45). Nothing is wrong with
+# the build, and the next request may find one. This runs that one job again until it does.
+#
+# Only that case is asked again: a job that got a machine and failed is a real failure and is left
+# for a person, and a version main has moved past is left alone.
+#
+# By hand, without a button: write a run's id in .github/testflight-retry.txt and merge.
+name: TestFlight retry
+
+on:
+  workflow_run:
+    workflows: [TestFlight]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths: [.github/testflight-retry.txt]
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: testflight-retry
+  cancel-in-progress: false
+
+jobs:
+  ask-again:
+    if: github.event_name == 'push' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion != 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Run the iPhone job again if it never got a machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: bash scripts/testflight_retry.sh

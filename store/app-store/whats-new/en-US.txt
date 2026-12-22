@@ -1,1 +1,1 @@
-Built for iOS 27: on iPhone Duo the app now fills the whole screen, open or closed, and keeps your place when you open or close it.
+Scanning is more reliable: your page stays open while the camera is on, so a finished scan is no longer lost. The app comes back where you were after the phone closes it in the background or the connection drops, and notifications turn on more reliably. Bug fixes.
