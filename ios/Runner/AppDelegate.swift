@@ -19,6 +19,10 @@ import flutter_callkit_incoming
   /// student_push.dart now asks for it (`apnsState`) and reports it.
   private var apnsRegistered = false
   private var apnsError: String?
+  /// What the last tapped notification carried (`type`, `route`, an id), until
+  /// the app takes it (notification_taps.dart). A tap that opens a closed app
+  /// is heard here before Dart listens; the plugin's copy of it was lost.
+  private var tappedNotification: [String: String]?
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -86,9 +90,31 @@ import flutter_callkit_incoming
           ]
           if let error = self?.apnsError { state["error"] = error }
           result(state)
+        } else if call.method == "takeNotificationTap" {
+          let tapped = self?.tappedNotification
+          self?.tappedNotification = nil
+          result(tapped)
         } else { result(FlutterMethodNotImplemented) }
       }
     }
+  }
+
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    // Only Foorsa's own pushes, opened (not dismissed). The app's local
+    // notifications carry no `route` and stay flutter_local_notifications'.
+    let input = response.notification.request.content.userInfo
+    if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+      let type = input["type"] as? String, let route = input["route"] as? String {
+      var tapped = ["type": type, "route": route]
+      if let event = input["eventId"] as? String { tapped["eventId"] = event }
+      tappedNotification = tapped
+      pushChannel?.invokeMethod("notificationTapped", arguments: nil)
+    }
+    super.userNotificationCenter(center, didReceive: response, withCompletionHandler: completionHandler)
   }
 
   /// A TestFlight install carries a sandbox receipt and an App Store install

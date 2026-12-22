@@ -62,6 +62,17 @@ which Admin Portal › Student App reads to show which build a student runs.
 
 ## What was wrong, and what changed
 
+- **A tapped notification opened Home, not the chat, on an iPhone whose app was
+  closed** (22 Dec 2026: 3 of 35 openings within 90 s of an alert reached the
+  chat; Android 13 of 19). The scene connects before the plugins are
+  registered, so `getInitialMessage()` has nothing, and the tap that follows
+  went out on `onMessageOpenedApp` before anyone listened. The app delegate now
+  keeps the tap (`takeNotificationTap` on `ma.foorsa.student/push`) and the app
+  takes it once it runs (`notification_taps.dart`); on iPhones Firebase's own
+  two ways are no longer used, so a tap opens one page once. A page asked for
+  while the web view starts is asked for again if another one finishes instead
+  (`PendingPage`). The portal's own fallback (foorsa-reward
+  `chatFromNotification.ts`) stays for older builds.
 - **A Firebase that failed once was written off for the app's life**, and a
   local notifications plugin that failed kept Firebase from starting at all
   (one `try` around both). Now each starts on its own, and Firebase is tried
