@@ -60,7 +60,12 @@ String callStatusText(String status, AppLanguage language) =>
 /// back to Android, turn this on together with the foreground-service and
 /// full-screen intent lines in AndroidManifest.xml, then file both Play
 /// Console declarations.
-bool get nativeAdviserCalls => debugNativeAdviserCalls ?? Platform.isIOS;
+///
+/// Never in the public app, which has no push to ring a closed phone with
+/// (public-app/README.md): there a call rings inside the open app, as on
+/// Android.
+bool get nativeAdviserCalls =>
+    debugNativeAdviserCalls ?? (Platform.isIOS && !AppConfig.publicApp);
 
 /// Tests set this to exercise either side of [nativeAdviserCalls].
 @visibleForTesting
@@ -137,7 +142,7 @@ Future<void> showStudentCall(Map<String, dynamic> invite) async {
   await FlutterCallkitIncoming.showCallkitIncoming(CallKitParams(
       id: invite['callId'],
       nameCaller: '${invite['callerName'] ?? _adviser.of(language)}',
-      appName: 'Foorsa Student',
+      appName: AppConfig.appName,
       handle: _adviser.of(language),
       type: 0,
       duration: DateTime.parse(invite['expiresAt'])

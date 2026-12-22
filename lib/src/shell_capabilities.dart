@@ -2,13 +2,14 @@
 /// call so the page can tell it from older builds, which do not answer.
 library;
 
+import 'config.dart';
 import 'shell_haptics.dart';
 
 /// Where an iPhone's copy came from (app_distribution.dart): the only words
 /// the portal reads.
 const appDistributions = {'testflight', 'appstore', 'development'};
 
-Map<String, Object> shellCapabilities({required bool isIOS, String? appVersion, String? appBuild, String? distribution}) => {
+Map<String, Object> shellCapabilities({required bool isIOS, String? appVersion, String? appBuild, String? distribution, bool push = !AppConfig.publicApp}) => {
       // An iframe (a YouTube player) plays in the page instead of leaving
       // the app.
       'embeddedFrames': true,
@@ -35,8 +36,9 @@ Map<String, Object> shellCapabilities({required bool isIOS, String? appVersion, 
       'language': true,
       // Push notifications (student_push.dart): 2 names why a phone could not
       // register, and answers pushStatus and openNotificationSettings, so the
-      // portal's Settings shows On, Off or Not set up yet.
-      'push': 2,
+      // portal's Settings shows On, Off or Not set up yet. The public app has
+      // no push and says nothing.
+      if (push) 'push': 2,
       // What the page may be granted (portal_permissions.dart). 2, from
       // 1.2.33 (64): the camera and the microphone together, as an iPhone
       // asks for video with sound (the introduction video's studio), and how

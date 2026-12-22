@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'app_language.dart';
+import 'config.dart';
 import 'student_calls.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'dart:convert';
@@ -187,6 +188,7 @@ class StudentPush {
     PushProblems? problems,
     Future<Directory> Function()? directory,
     Duration? fcmWait,
+    this.remote = !AppConfig.publicApp,
   })  : _problems = problems ?? PushProblems(),
         _directory = directory ?? getApplicationSupportDirectory {
     final phone = platform ?? FirebasePushPlatform();
@@ -194,6 +196,12 @@ class StudentPush {
         ? PushRegistration(phone, _problems)
         : PushRegistration(phone, _problems, fcmWait: fcmWait);
   }
+
+  /// Whether this app has push at all. The public app has none: it is not
+  /// registered with Firebase (public-app/README.md), so Firebase is never
+  /// started there and nothing is reported as broken. The adhan and the
+  /// calendar are the phone's own notifications and need none of it.
+  final bool remote;
 
   /// Where the calendar's and the adhan's state is kept (tests name a folder).
   final Future<Directory> Function() _directory;
@@ -273,6 +281,7 @@ class StudentPush {
 
   /// Firebase, and once it runs, the handlers for what it delivers.
   Future<String?> _ensureMessaging() async {
+    if (!remote) return 'no push in this app';
     final error = await _registration.ensureReady();
     if (error == null && !_listening && !_disposed) {
       _listening = true;
@@ -365,6 +374,9 @@ class StudentPush {
   /// What the portal registers (`getPushToken`), or why there is nothing to
   /// register (push_registration.dart names each reason).
   Future<Map<String, dynamic>> token({bool requestPermission = true}) {
+    if (!remote) {
+      return Future.value({'token': null, 'status': 'unconfigured', 'reason': 'no push in this app'});
+    }
     final next = _registrations.then((_) async {
       // Starting touches the same plugins as the queue's work: in the queue.
       await _serial(() async {
@@ -379,6 +391,7 @@ class StudentPush {
 
   /// Where this phone stands, without asking anything (`pushStatus`).
   Future<Map<String, dynamic>> status() => _serial(() async {
+        if (!remote) return {'configured': false, 'reason': 'no push in this app'};
         await start();
         await _ensureMessaging();
         return _registration.status();

@@ -1,0 +1,26 @@
+Foorsa: Study in China gives anyone going to China everyday tools and exam preparation. Version {version} ({build}) is iPhone-only; on iPad it runs in iPhone compatibility mode.
+
+NO ACCOUNT NEEDED TO LOOK AROUND
+On the first screen, tap "Look around first". Conversion, Translate, Weather in China, Halal food in China, Qibla in China, Adhan in China, Explore China and the free Cook in China recipes open without an account. Only the CSCA and HSK lessons ask for one, because they save progress.
+
+FREE ACCOUNT
+Tap "Create my account", enter a first name and an email, tick the agreement, then type the six-digit code sent to that email. There is no password. Profile > "Delete my account" deletes the account and its progress at once.
+
+FOORSA MEMBERS
+Some CSCA and HSK lessons and recipes carry a lock. They are for students of Foorsa, an education agency in Morocco and Tunisia that handles applications to universities in China. Membership is that service: it is contracted and delivered outside the app, in person. Nothing is sold in the app, no price is shown and there is no link to buy anything. A student already with Foorsa signs in with the email on their file.
+
+DEMO MEMBER ACCOUNT (Sign-In Information)
+1. On the first screen tap "I have an account", then "Sign in with a password".
+2. Enter the user name from Sign-In Information, then the password, and tick the agreement.
+Sam Demo is a fictional applicant at the document stage. Members also have their documents, universities, journey, invoices for services delivered outside the app, and a chat with their adviser.
+
+HOW THIS APP DIFFERS FROM FOORSA STUDENT (id6816127081)
+Foorsa Student is unlisted: Foorsa gives its link to its own students, there is no public sign-up, and it adds notifications and adviser calls for them. This app is the public one, for anybody planning to study in China, with free accounts, which Foorsa Student does not have. An unlisted app cannot be made public again, so it is a new app.
+
+AI
+Nothing a free account does is sent to an AI service. For members, papers they upload are read by Claude (Anthropic) and scans are cleaned up by OpenAI; the agreement and the privacy notice shown at sign-in say so.
+
+PERMISSIONS
+Each is asked only when a tool needs it. Location: prayer times and the Qibla; a city can be picked instead, and the location stays on the phone. Motion: the Qibla compass. Microphone: Conversation in Translate, where the phone itself understands the speech (nothing is sent); members also use it for voice messages. Notifications: the call to prayer, if turned on. Camera and photos: members' documents. The app has no push notifications and does nothing in the background.
+
+Foorsa is a private company and is not affiliated with the Chinese government. The listing says so.

@@ -6,14 +6,15 @@
 # the build, and the next request may find one. This runs that one job again until it does.
 #
 # Only that case is asked again: a job that got a machine and failed is a real failure and is left
-# for a person, and a version main has moved past is left alone.
+# for a person, and a version main has moved past is left alone. Both apps' releases are covered:
+# Foorsa Student's and the public app's (public-app/README.md).
 #
 # By hand, without a button: write a run's id in .github/testflight-retry.txt and merge.
 name: TestFlight retry
 
 on:
   workflow_run:
-    workflows: [TestFlight]
+    workflows: [TestFlight, Public app TestFlight]
     types: [completed]
     branches: [main]
   push:
@@ -30,7 +31,7 @@ concurrency:
 
 jobs:
   ask-again:
-    if: github.event_name == 'push' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion != 'success')
+    if: github.event_name == 'push' || (contains(fromJSON('["push", "workflow_dispatch"]'), github.event.workflow_run.event) && github.event.workflow_run.conclusion != 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

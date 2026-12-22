@@ -8,6 +8,8 @@
 #                                       production and nothing else
 #   scripts/sign_archive_entitlements.sh <Runner.xcarchive> all <file>  another app's
 #                                       entitlements (the Foorsa CRM app's, crm/ios)
+#   scripts/sign_archive_entitlements.sh <Runner.xcarchive> no-push <file>  the same for
+#                                       an app without push (the public app's, public-app/)
 #
 # Apple's export signs an app with the entitlements its archived binary
 # carries, kept to what the provisioning profile allows. `flutter build ipa
@@ -36,13 +38,20 @@ case "$set_name" in
     cp "$entitlements" "$ent"
     plutil -replace aps-environment -string production "$ent"
     ;;
+  no-push)
+    cp "$entitlements" "$ent"
+    if plutil -extract aps-environment raw -o - "$ent" >/dev/null 2>&1; then
+      echo "$entitlements asks for push notifications" >&2
+      exit 1
+    fi
+    ;;
   push-only)
     printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
       '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
       '<plist version="1.0"><dict><key>aps-environment</key><string>production</string></dict></plist>' > "$ent"
     ;;
   *)
-    echo "Unknown entitlement set '$set_name' (all, push-only)" >&2
+    echo "Unknown entitlement set '$set_name' (all, push-only, no-push)" >&2
     exit 1
     ;;
 esac
@@ -67,7 +76,7 @@ codesign --force --sign - --timestamp=none --generate-entitlement-der --entitlem
 
 codesign -d --entitlements - --xml "$app" > "$work/signed.plist"
 signed=$(plutil -extract aps-environment raw -o - "$work/signed.plist" 2>/dev/null || true)
-if [[ "$signed" != production ]]; then
+if [[ "$set_name" != no-push && "$signed" != production ]]; then
   echo "The ad hoc signature carries aps-environment '${signed:-none}', not production." >&2
   exit 1
 fi

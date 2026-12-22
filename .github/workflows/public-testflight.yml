@@ -1,0 +1,273 @@
+# Builds the public app, Foorsa: Study in China (public-app/README.md), for iPhone and uploads it to
+# TestFlight. It is Foorsa Student's source with another identity: public-app/apply.py changes the
+# run's own checkout before anything is built.
+#
+# - A push to main that changes the `version:` line of public-app/version.yaml builds that version
+#   and uploads it.
+# - A pull request that touches public-app/ or this file builds it without signing or uploading, so a
+#   release is known to build before it is merged. It asks Apple nothing. A change to the shared
+#   source is checked by public-android.yml, which needs no Mac.
+# - Run workflow (Actions tab), on main, builds and uploads the version in public-app/version.yaml:
+#   the first upload, once the App Store Connect app record exists.
+# - Until that record exists, an upload run builds and signs, then stops with a warning.
+#
+# Signing: Apple signs in the cloud with the team's App Store Connect key (an Admin key), as the
+# CRM app's workflow does. The run registers the bundle id; the app record is made once on the
+# website: Apple's API cannot.
+name: Public app TestFlight
+
+on:
+  push:
+    branches: [main]
+    paths: [public-app/version.yaml]
+  pull_request:
+    paths: ['public-app/**', .github/workflows/public-testflight.yml, scripts/sign_archive_entitlements.sh]
+  workflow_dispatch:
+
+concurrency:
+  group: public-testflight-${{ github.ref }}
+  queue: max
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.47.5
+  BUNDLE_ID: ma.foorsa.studyinchina
+  APP_NAME: Foorsa Study in China
+  TEAM_ID: G865J7CMBG
+  TESTER_GROUP: Foorsa team
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      name: ${{ steps.read.outputs.name }}
+      number: ${{ steps.read.outputs.number }}
+      build: ${{ steps.read.outputs.build }}
+      upload: ${{ steps.read.outputs.upload }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - id: read
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          version_of() {
+            grep -E '^version:' | head -n1 \
+              | sed -E 's/^version:[[:space:]]*//; s/[[:space:]]+#.*$//; s/[[:space:]]+$//' | tr -d "\"'"
+          }
+          version=$(version_of < public-app/version.yaml)
+          name=${version%%+*}
+          number=${version#*+}
+          if ! [[ "$name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$number" =~ ^[0-9]+$ && "$version" == *+* ]]; then
+            echo "::error file=public-app/version.yaml::version must look like 1.0.0+1, found '$version'"
+            exit 1
+          fi
+          build=true
+          upload=false
+          if [[ "$EVENT" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]; then
+            upload=true
+          elif [[ "$EVENT" == push ]]; then
+            upload=true
+            if [[ -n "$BEFORE" && "$BEFORE" != 0000000000000000000000000000000000000000 ]] \
+              && git fetch --quiet --depth=1 origin "$BEFORE"; then
+              previous=$(git show "$BEFORE:public-app/version.yaml" 2>/dev/null | version_of || true)
+              if [[ "$previous" == "$version" ]]; then
+                build=false
+                echo "public-app/version.yaml changed but its version is still $version: nothing to release."
+              fi
+            fi
+          fi
+          {
+            echo "name=$name"
+            echo "number=$number"
+            echo "build=$build"
+            echo "upload=$upload"
+          } >> "$GITHUB_OUTPUT"
+          echo "### Foorsa: Study in China $name ($number): build=$build, upload=$upload" >> "$GITHUB_STEP_SUMMARY"
+
+  checks:
+    needs: version
+    if: needs.version.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Check the step that makes the public app, and the words for the stores
+        run: python3 -m unittest discover -s public-app/tests
+      - name: Turn this checkout into the public app
+        run: python3 public-app/apply.py
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - name: The public app's own tests
+        run: flutter test public-app/tests
+
+  ios:
+    needs: [version, checks]
+    if: needs.version.outputs.build == 'true'
+    # Xcode 27.1 (the iOS 27.1 SDK), as Foorsa Student: iPhone Duo's screens.
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      BUILD_NAME: ${{ needs.version.outputs.name }}
+      BUILD_NUMBER: ${{ needs.version.outputs.number }}
+      UPLOAD: ${{ needs.version.outputs.upload }}
+      HAS_ASC_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY != '' && vars.APPSTORE_API_KEY_ID != '' && vars.APPSTORE_ISSUER_ID != '' }}
+      ASC_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+      ASC_KEY_ID: ${{ vars.APPSTORE_API_KEY_ID }}
+      ASC_ISSUER_ID: ${{ vars.APPSTORE_ISSUER_ID }}
+    steps:
+      - name: Choose how to sign
+        run: |
+          # Only a release signs: a pull request must not register anything with Apple.
+          if [[ "$HAS_ASC_KEY" == true && "$UPLOAD" == true ]]; then signing=cloud; else signing=none; fi
+          if [[ "$UPLOAD" == true && "$signing" == none ]]; then
+            echo "::error::Uploading needs APPSTORE_API_PRIVATE_KEY, APPSTORE_API_KEY_ID and APPSTORE_ISSUER_ID (README.md, iOS release build)."
+            exit 1
+          fi
+          echo "SIGNING=$signing" >> "$GITHUB_ENV"
+          echo "Signing: $signing" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      # The bundle id and its capabilities must exist before Apple can sign
+      # the build; the run registers them itself.
+      - name: Register the bundle id and its capabilities
+        if: env.SIGNING == 'cloud'
+        run: python3 scripts/app_store_connect.py ensure-bundle-id "$BUNDLE_ID" "$APP_NAME" ASSOCIATED_DOMAINS
+
+      # Apple's API cannot make the app record: until someone makes it on the
+      # website, the run builds and signs and then stops with a warning.
+      - name: Check App Store Connect has the app and this build number is free
+        id: asc
+        if: env.UPLOAD == 'true'
+        run: |
+          status=0
+          python3 scripts/app_store_connect.py app-exists "$BUNDLE_ID" || status=$?
+          if [[ $status == 3 ]]; then
+            echo "::warning::App Store Connect has no app for $BUNDLE_ID yet. Create \"Foorsa: Study in China\" there (public-app/README.md), then run this workflow again from the Actions tab."
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ $status == 0 ]] || exit "$status"
+          python3 scripts/app_store_connect.py check-build-number "$BUNDLE_ID" "$BUILD_NUMBER"
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: '^27.1'
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Turn this checkout into the public app
+        run: python3 public-app/apply.py
+
+      - run: flutter pub get
+
+      - name: Build the IPA and sign it in the cloud
+        if: env.SIGNING == 'cloud'
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          (umask 077; printf '%s\n' "$ASC_KEY" > "$key")
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key"
+                -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          python3 scripts/app_store_connect.py certificates DEVELOPMENT IOS_DEVELOPMENT > "$RUNNER_TEMP/dev-certs-before.txt"
+          python3 scripts/app_store_connect.py certificates DISTRIBUTION IOS_DISTRIBUTION > "$RUNNER_TEMP/dist-certs-before.txt"
+
+          cat > "$RUNNER_TEMP/ExportOptions-cloud.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          EOF
+
+          flutter build ipa --release --no-codesign \
+            --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
+          archive=build/ios/archive/Runner.xcarchive
+
+          # Apple's export signs with the entitlements the archived binary carries, and an archive
+          # that was never signed carries none (docs/student-push.md). So it is first signed ad hoc
+          # with the public app's: the saved passwords of student.foorsa.ma, and no push.
+          bash scripts/sign_archive_entitlements.sh "$archive" no-push ios/Runner/Runner.entitlements
+          rm -rf build/ios/ipa
+          xcodebuild -exportArchive -archivePath "$archive" -exportPath build/ios/ipa \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions-cloud.plist" "${auth[@]}"
+          shopt -s nullglob
+          found=(build/ios/ipa/*.ipa)
+          exported="${found[0]:-}"
+          if [[ -z "$exported" ]]; then
+            echo "::error::No IPA was exported; see the errors above."
+            exit 1
+          fi
+          echo "IPA=$exported" >> "$GITHUB_ENV"
+          echo "Built $exported ($(du -h "$exported" | cut -f1)); entitlements: $(bash scripts/push_entitlement.sh --keys "$exported")" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build without signing (nothing to upload)
+        if: env.SIGNING == 'none'
+        run: |
+          flutter build ios --release --no-codesign --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
+          echo "Unsigned build of $BUILD_NAME ($BUILD_NUMBER) succeeded." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload to TestFlight
+        if: env.UPLOAD == 'true' && steps.asc.outputs.ready == 'true'
+        uses: apple-actions/upload-testflight-build@155ea93be9ee6d5186c71f660a612f5eddb14510 # v5.6.0
+        with:
+          app-path: ${{ env.IPA }}
+          issuer-id: ${{ vars.APPSTORE_ISSUER_ID }}
+          api-key-id: ${{ vars.APPSTORE_API_KEY_ID }}
+          api-private-key: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+
+      # Every build reaches the team's internal TestFlight group by itself.
+      # Also after an upload step that failed while waiting on Apple's processing (its token
+      # expired): the build was uploaded, and the group still needs it.
+      - name: Make sure the team's TestFlight group gets every build
+        if: always() && env.UPLOAD == 'true' && steps.asc.outputs.ready == 'true'
+        continue-on-error: true
+        run: python3 scripts/app_store_connect.py ensure-internal-group "$BUNDLE_ID" "$TESTER_GROUP"
+
+      - name: Uploaded
+        if: env.UPLOAD == 'true' && steps.asc.outputs.ready == 'true'
+        run: |
+          echo "Foorsa: Study in China $BUILD_NAME ($BUILD_NUMBER) is in TestFlight, for the '$TESTER_GROUP' group." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Waiting for the App Store Connect app record
+        if: env.UPLOAD == 'true' && steps.asc.outputs.ready == 'false'
+        run: |
+          echo "Built and signed $BUILD_NAME ($BUILD_NUMBER), not uploaded. Create the app \"Foorsa: Study in China\" for $BUNDLE_ID in App Store Connect (public-app/README.md), then run this workflow from the Actions tab." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Revoke the development certificate Xcode made for this run
+        if: always() && env.SIGNING == 'cloud'
+        run: |
+          [[ -f "$RUNNER_TEMP/dev-certs-before.txt" ]] || exit 0
+          python3 scripts/app_store_connect.py revoke-new "$RUNNER_TEMP/dev-certs-before.txt" DEVELOPMENT IOS_DEVELOPMENT
+          python3 scripts/app_store_connect.py report-new "$RUNNER_TEMP/dist-certs-before.txt" DISTRIBUTION IOS_DISTRIBUTION
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8

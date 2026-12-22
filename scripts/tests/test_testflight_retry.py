@@ -13,6 +13,8 @@ FAKE_GH = textwrap.dedent('''\
     #!/usr/bin/env bash
     if [ "$2" = -X ]; then echo "$4" >> "$CALLS"; exit 0; fi
     case "$2" in
+      */contents/public-app/version.yaml?ref=main) printf 'version: %s\\n' "$MAIN_PUBLIC" | base64 ;;
+      */contents/public-app/version.yaml?ref=*) printf 'version: 1.0.0+1\\n' | base64 ;;
       */contents/pubspec.yaml?ref=main) printf 'version: %s\\n' "$MAIN_VERSION" | base64 ;;
       */contents/pubspec.yaml?ref=*) printf 'version: %s\\n' "$RUN_VERSION" | base64 ;;
       */jobs?*) echo "$JOB" ;;
@@ -23,7 +25,7 @@ FAKE_GH = textwrap.dedent('''\
 
 class TestFlightRetry(unittest.TestCase):
     def ask(self, job='7 completed cancelled 0 0', run='.github/workflows/testflight.yml main push 1 abc',
-            run_version='1.2.45+77', main_version='1.2.45+77'):
+            run_version='1.2.45+77', main_version='1.2.45+77', main_public='1.0.0+1'):
         with tempfile.TemporaryDirectory() as folder:
             gh = pathlib.Path(folder) / 'gh'
             gh.write_text(FAKE_GH)
@@ -33,13 +35,23 @@ class TestFlightRetry(unittest.TestCase):
             result = subprocess.run(['bash', str(SCRIPT)], capture_output=True, text=True, env={
                 'PATH': f"{folder}:{os.environ['PATH']}", 'GITHUB_REPOSITORY': 'foorsa/app', 'RUN_ID': '42',
                 'CALLS': str(calls), 'JOB': job, 'RUN': run,
-                'RUN_VERSION': run_version, 'MAIN_VERSION': main_version})
+                'RUN_VERSION': run_version, 'MAIN_VERSION': main_version, 'MAIN_PUBLIC': main_public})
             return result, calls.read_text().split()
 
     def test_a_job_that_never_got_a_machine_is_asked_again(self):
         result, calls = self.ask()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(calls, ['repos/foorsa/app/actions/jobs/7/rerun'])
+
+    def test_the_public_app_is_asked_again_by_its_own_version(self):
+        for event in ('push', 'workflow_dispatch'):
+            run = f'.github/workflows/public-testflight.yml main {event} 1 abc'
+            with self.subTest(event=event):
+                # Foorsa Student moving on says nothing about the public app.
+                result, calls = self.ask(run=run, main_version='1.2.46+78')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(calls, ['repos/foorsa/app/actions/jobs/7/rerun'])
+                self.assertEqual(self.ask(run=run, main_public='1.0.1+2')[1], [])
 
     def test_a_real_failure_a_success_and_a_running_job_are_left_alone(self):
         for job in ('7 completed failure 9 12', '7 completed cancelled 9 3', '7 completed success 9 20',
@@ -61,7 +73,9 @@ class TestFlightRetry(unittest.TestCase):
     def test_another_workflow_or_branch_is_refused(self):
         for run in ('.github/workflows/google-play.yml main push 1 abc',
                     '.github/workflows/testflight.yml feature push 1 abc',
-                    '.github/workflows/testflight.yml main pull_request 1 abc'):
+                    '.github/workflows/testflight.yml main pull_request 1 abc',
+                    '.github/workflows/public-testflight.yml main pull_request 1 abc',
+                    '.github/workflows/public-testflight.yml feature workflow_dispatch 1 abc'):
             with self.subTest(run=run):
                 result, calls = self.ask(run=run)
                 self.assertNotEqual(result.returncode, 0)
