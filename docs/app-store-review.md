@@ -81,6 +81,13 @@ asking: only then is the build valid. The workflow runs only when the file chang
 under its first line is read: a note there (who asks, when) is how the same thing is asked
 twice, such as `state` on two days running.
 
+**When GitHub has no Mac.** Since December 2026 GitHub is often out of `xcode-27` machines, and a
+release's iPhone job ends without starting ("The job was not acquired by Runner of type hosted
+even after multiple attempts"). `testflight-retry.yml` runs that job again until it gets one
+(`scripts/testflight_retry.sh`; never a job that had a machine and failed, never a version main has
+moved past). A run that ended before the retry existed, or stopped at GitHub's limit, is asked for by
+writing its id in `.github/testflight-retry.txt` on main.
+
 ## An update's "What's New"
 
 Apple refuses an update without "What's New" in every locale of the listing, and refuses the
