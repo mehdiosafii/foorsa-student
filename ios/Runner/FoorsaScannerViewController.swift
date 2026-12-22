@@ -169,7 +169,13 @@ final class FoorsaScannerViewController: UIViewController {
     shotTracker = ScannerStabilityTracker(requiredDuration: 0.25, minimumArea: profile.minimumCaptureArea,
       requiredObservations: 2, toleratedMisses: 1)
     super.init(nibName: nil, bundle: nil)
-    modalPresentationStyle = .fullScreen
+    // Over the app, never in its place: `.fullScreen` takes the presenter's
+    // view, and the student's page in it, out of the window. WebKit then lets
+    // go of the page's foreground priority, iOS suspends its process, and the
+    // camera's memory ends it: the scan came back to a page that had been
+    // closed (docs/web-view-recovery.md, "The scanner took the page with it").
+    modalPresentationStyle = .overFullScreen
+    modalPresentationCapturesStatusBarAppearance = true
   }
 
   @available(*, unavailable)
@@ -178,6 +184,8 @@ final class FoorsaScannerViewController: UIViewController {
   override func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = .black
+    // The app is still in the window under the scanner: VoiceOver stays here.
+    view.accessibilityViewIsModal = true
     configurePreview()
     configureInterface()
 #if SCANNER_DIAGNOSTICS

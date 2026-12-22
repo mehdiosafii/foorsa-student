@@ -17,8 +17,18 @@ permissions:
 
 jobs:
   swift:
-    # The SDK the app ships with (testflight.yml): Xcode 27.1 or later, for iPhone Duo.
-    runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The SDK the app ships with (testflight.yml): Xcode 27.1 or later, for iPhone Duo.
+          - image: xcode-27
+            xcode: '^27.1'
+          # iOS 26, which students' iPhones run as much as 27: the page under the scanner is
+          # asked of its own UIKit and WebKit too (22 Dec 2026).
+          - image: macos-26
+            xcode: latest-stable
+    runs-on: ${{ matrix.image }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -27,7 +37,7 @@ jobs:
 
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
-          xcode-version: '^27.1'
+          xcode-version: ${{ matrix.xcode }}
 
       - name: Capture logic (no camera)
         run: |
@@ -68,3 +78,50 @@ jobs:
             ios/Runner/ScannerContentClarity.swift ios/Runner/ScannerImageProcessor.swift \
             ios/Runner/ScannerTextReading.swift ios/Runner/ScannerLiveTextReader.swift \
             ios/Runner/FoorsaScannerViewController.swift
+
+      # The scanner must open over the student's page, not in its place: out of
+      # the window, the page loses its priority and iOS ends it under the
+      # camera (docs/web-view-recovery.md). Asked of UIKit and WebKit on a
+      # simulator, which has no camera: only the presentation is under test.
+      - name: The page stays on screen under the scanner (simulator)
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/scanner-probe"; app="$out/Probe.app"; mkdir -p "$app"
+          cp tools/scanner_presentation_probe.swift "$out/main.swift"
+          sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          xcrun --sdk iphonesimulator swiftc -sdk "$sdk" -target "$(uname -m)-apple-ios15.0-simulator" \
+            ios/Runner/ScannerGeometry.swift ios/Runner/ScannerRectangleDetector.swift \
+            ios/Runner/ScannerContentClarity.swift ios/Runner/ScannerImageProcessor.swift \
+            ios/Runner/ScannerTextReading.swift ios/Runner/ScannerLiveTextReader.swift \
+            ios/Runner/FoorsaScannerViewController.swift "$out/main.swift" -o "$app/Probe"
+          cat > "$app/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleIdentifier</key><string>ma.foorsa.scannerprobe</string>
+            <key>CFBundleExecutable</key><string>Probe</string>
+            <key>CFBundleName</key><string>Probe</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>1.0</string>
+            <key>CFBundleVersion</key><string>1</string>
+            <key>MinimumOSVersion</key><string>15.0</string>
+            <key>LSRequiresIPhoneOS</key><true/>
+            <key>UILaunchScreen</key><dict/>
+            <key>UIApplicationSceneManifest</key><dict>
+              <key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+            <key>NSCameraUsageDescription</key><string>Scanner check</string>
+          </dict></plist>
+          PLIST
+          codesign --force --sign - "$app"
+          device="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          found = [(runtime, d["udid"]) for runtime, devices in json.load(sys.stdin)["devices"].items()
+                   if ".iOS-" in runtime for d in devices if d["name"].startswith("iPhone")]
+          print(sorted(found)[-1][1])')"
+          xcrun simctl boot "$device" || true
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$app"
+          xcrun simctl launch --console-pty "$device" ma.foorsa.scannerprobe | tee "$out/log.txt" || true
+          xcrun simctl shutdown "$device" || true
+          grep -q 'PROBE OK' "$out/log.txt"

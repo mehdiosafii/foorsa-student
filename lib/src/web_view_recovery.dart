@@ -77,6 +77,54 @@ class WebViewRecovery {
   }
 }
 
+/// Whether the student was away from the app when its page went.
+///
+/// A phone takes back the pages of apps nobody is looking at whenever it wants
+/// the memory: that is how phones work, the page is loaded again when the
+/// student comes back, and nothing of theirs was open. Until 1.2.45 those were
+/// reported in the same words as a page that died in a student's hands, and
+/// they were three in four of the iPhone's "crashes" (8 to 22 Dec 2026, read
+/// against the sessions of the same minutes).
+///
+/// Android says it at once, with the app away. An iPhone suspends the app with
+/// its page, so it hears of it only as it comes back: a page found gone within
+/// [afterReturn] of coming back went while the student was away.
+class AppPresence {
+  AppPresence({DateTime Function()? now}) : _now = now ?? DateTime.now;
+
+  static const afterReturn = Duration(seconds: 5);
+
+  final DateTime Function() _now;
+  bool _away = false;
+  DateTime? _returnedAt;
+
+  void lifecycleChanged(AppLifecycleState state) {
+    final away = !appCanDraw(state);
+    if (_away && !away) _returnedAt = _now();
+    _away = away;
+  }
+
+  /// The app is away, or has only just come back.
+  bool get wasAway {
+    if (_away) return true;
+    final returned = _returnedAt;
+    if (returned == null) return false;
+    final since = _now().difference(returned);
+    return !since.isNegative && since < afterReturn;
+  }
+}
+
+/// What the crash board is told when the page's process is gone. The server
+/// counts the first line apart from crashes (`isRoutineReport`,
+/// shared/studentAppAnalytics.ts in foorsa-reward): change them together.
+/// A process that [crashed], rather than being ended by the phone, is a crash
+/// wherever the student was.
+String pageGoneReport(String why,
+    {required bool away, required bool scanning, bool crashed = false}) {
+  if (away && !crashed) return 'Web view reclaimed in the background: $why';
+  return scanning ? 'Web view stopped while scanning: $why' : 'Web view stopped: $why';
+}
+
 /// Whether a main-frame error means the page could not be loaded, rather than
 /// a load the app or the page stopped on purpose: a new navigation (iOS
 /// -999), a response the app handled itself, such as a download or a link

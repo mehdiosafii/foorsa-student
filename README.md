@@ -34,6 +34,14 @@ https://student.foorsa.ma/android: Google Play's own APK of the version in
 production, sent there by `google-play.yml`'s `direct-download` job. See
 [push](docs/student-push.md) and [web view recovery](docs/web-view-recovery.md).
 
+## The page stays under the scanner (1.2.45)
+
+The iPhone scanner used to take the student's page off the screen, and iOS ended
+it while the camera was open: the scan came back to a page that was gone. From
+1.2.45 (77) it opens over the page. A page the phone takes back while the student
+is away is no longer reported as a crash. See
+[web view recovery](docs/web-view-recovery.md).
+
 ## What the shell costs a phone (1.2.41)
 
 The owner, 11 Nov 2026: "some animations and usage feel sluggish in the app,
