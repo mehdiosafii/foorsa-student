@@ -46,3 +46,8 @@ app.*.map.json
 
 # Firebase mobile client registrations are versioned: they contain public app
 # identifiers, not service-account or Apple signing credentials.
+
+# Local BLA tooling and generated protection reports
+/tools/bla/node_modules/
+/.bla-hardened/
+/.bla-output-registry.json

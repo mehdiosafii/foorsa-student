@@ -1,0 +1,10 @@
+{
+  "project": "mehdiosafii/foorsa-student",
+  "appDirectory": ".",
+  "packageManager": "npm",
+  "targets": [
+    "build/web"
+  ],
+  "mode": "manual",
+  "limitation": "This is a Flutter mobile application. APK/AAB/IPA signing and native runtime validation need a separate release integration; do not modify signed packages or live data. BLA tooling is available, but automatic protection is not configured."
+}
