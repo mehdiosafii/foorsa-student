@@ -47,6 +47,7 @@ import 'onboarding/onboarding_gate.dart';
 import 'portal_handover.dart';
 import 'portal_permissions.dart';
 import 'trusted_portal.dart';
+import 'notification_taps.dart';
 import 'student_push.dart';
 import 'student_calls.dart';
 import 'student_biometrics.dart';
@@ -126,14 +127,14 @@ class ShellPage extends StatefulWidget {
 
 
 class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
-  String? _pushOpenPending;
+  final PendingPage _pushOpen = PendingPage();
   late final StudentPush _push = StudentPush(
     openChat: () async {
-      _pushOpenPending = '/contact/chat';
+      _pushOpen.ask('/contact/chat');
       await _openPushChat();
     },
-    openUpdate: (route) async { _pushOpenPending = route; await _openPushChat(); },
-    openCalendar: () async { _pushOpenPending = '/calendar'; await _openPushChat(); },
+    openUpdate: (route) async { _pushOpen.ask(route); await _openPushChat(); },
+    openCalendar: () async { _pushOpen.ask('/calendar'); await _openPushChat(); },
     chatIsVisible: () async {
       final url = await _controller?.getUrl();
       return _isTrustedPortal(url) && url?.path == '/contact/chat';
@@ -141,9 +142,9 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   );
   Future<void> _openPushChat() async {
     final controller = _controller;
-    if (_pushOpenPending == null || controller == null || !mounted) return;
-    final destination = _pushOpenPending!;
-    _pushOpenPending = null;
+    if (controller == null || !mounted) return;
+    final destination = _pushOpen.take();
+    if (destination == null) return;
     await controller.loadUrl(urlRequest: URLRequest(
       url: WebUri(Uri.parse(AppConfig.baseUrl).resolve(destination).toString()),
     ));
@@ -1605,10 +1606,12 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                 },
                 onUpdateVisitedHistory: (controller, url, isReload) {
                   // React Router navigation does not trigger onLoadStart.
+                  _pushOpen.seen(url);
                   _updateChatViewport(url);
                   _recovery.notePage(url, trusted: _isTrustedPortal(url));
                 },
                 onLoadStart: (controller, url) {
+                  _pushOpen.seen(url);
                   _stopReloadWatch(controller);
                   _updateChatViewport(url);
                   _errorThisLoad = false;

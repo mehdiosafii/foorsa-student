@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 
+import 'notification_taps.dart';
 import 'push_registration.dart';
 import 'student_adhan.dart';
 
@@ -192,6 +193,7 @@ class StudentPush {
   })  : _problems = problems ?? PushProblems(),
         _directory = directory ?? getApplicationSupportDirectory {
     final phone = platform ?? FirebasePushPlatform();
+    _isIOS = phone.isIOS;
     _registration = fcmWait == null
         ? PushRegistration(phone, _problems)
         : PushRegistration(phone, _problems, fcmWait: fcmWait);
@@ -211,6 +213,9 @@ class StudentPush {
   final Future<bool> Function() chatIsVisible;
   final PushProblems _problems;
   late final PushRegistration _registration;
+  late final bool _isIOS;
+  /// An iPhone's taps come from its app delegate, never from Firebase: each opens one page once.
+  late final _taps = NotificationTaps(_openTapped);
   final _local = FlutterLocalNotificationsPlugin();
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   bool _listening = false;
@@ -237,6 +242,7 @@ class StudentPush {
   Future<void> start() => _starting ??= _start();
   Future<void> _start() async {
     if (_disposed) return;
+    if (_isIOS) unawaited(_taps.start());
     await _startLocal();
     await _ensureMessaging();
   }
@@ -288,7 +294,7 @@ class StudentPush {
       _listen();
       // Never awaited: on some launches the plugin is slow to say whether a
       // notification opened the app, and a registration must not wait on it.
-      unawaited(_openInitialMessage());
+      if (!_isIOS) unawaited(_openInitialMessage());
     }
     return error;
   }
@@ -333,11 +339,9 @@ class StudentPush {
           payload: chat ? '/contact/chat' : update,
         );
       }));
-      _subscriptions.add(FirebaseMessaging.onMessageOpenedApp.listen((message) {
-        if (isStudentChatPush(message.data)) unawaited(openChat());
-        final route = studentUpdateRoute(message.data);
-        if (route != null) unawaited(openUpdate(route));
-      }));
+      if (!_isIOS) {
+        _subscriptions.add(FirebaseMessaging.onMessageOpenedApp.listen((message) => unawaited(_openTapped(message.data))));
+      }
       // A new token is registered again by the portal (foorsa-push-token-changed).
       // ignore: deprecated_member_use
       _subscriptions.add(FirebaseMessaging.instance.onTokenRefresh.listen((_) {
@@ -349,15 +353,21 @@ class StudentPush {
     }
   }
 
+  /// Opens what a tapped notification is about: the chat, or an update in the inbox.
+  Future<void> _openTapped(Map<String, dynamic> data) async {
+    if (_disposed) return;
+    if (isStudentChatPush(data)) return openChat();
+    final route = studentUpdateRoute(data);
+    if (route != null) await openUpdate(route);
+  }
+
   Future<void> _openInitialMessage() async {
     try {
       final initial = await FirebaseMessaging.instance
           .getInitialMessage()
           .timeout(const Duration(seconds: 10));
       if (initial == null || _disposed) return;
-      if (isStudentChatPush(initial.data)) await openChat();
-      final route = studentUpdateRoute(initial.data);
-      if (route != null) await openUpdate(route);
+      await _openTapped(initial.data);
     } catch (_) {
       // No notification opened the app, or the plugin never said.
     }
@@ -696,6 +706,7 @@ class StudentPush {
 
   void dispose() {
     _disposed = true;
+    if (_isIOS) _taps.dispose();
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
     }
