@@ -265,4 +265,7 @@ Android's scanner is a route of the app's own and its renderer keeps its
 priority (WebView's default policy is important, not waived when hidden), so
 nothing changed there but the words. When a page does go during a scan, on any
 build, the portal says so and opens that paper's chooser again
-(`src/portal/interruptedScan.ts` in foorsa-reward).
+(`src/portal/interruptedScan.ts` in foorsa-reward, driven by its
+`scripts/verify-interrupted-scan.mjs`), and leaves `Scan interrupted: …` on the
+board: with 1.2.45 on students' phones, that line and `Web view stopped while
+scanning` are the two to watch.
