@@ -142,17 +142,24 @@ or three minutes, notifications off.
 
 **Play Console**
 
-1. Create app: "Foorsa: Study in China", English (United States), App, Free.
-2. Users and permissions: give `play-publisher@foorsa-play-publishing.iam.gserviceaccount.com` release
-   access to it.
-3. Internal testing: upload by hand the first bundle, the `foorsa-study-in-china-google-play-<commit>`
-   artifact of `google-play.yml`. Google takes an app's first bundle no other way.
-4. The words are in `store/google-play/`; the icon is `store/app-icon-512.png`.
-5. App access: the demo member, and the free account `app-review@foorsa.test`, which needs no password or
-   code. Account deletion:
+1. Done on 23 Dec 2026 (app 4972452476002811608): "Foorsa: Study in China", English
+   (United States), App, Free.
+2. Done. Users and permissions: `play-publisher@foorsa-play-publishing.iam.gserviceaccount.com` may release this
+   app.
+3. Done. The first bundle went to internal testing through `google-play.yml`, as a draft that Play Console then
+   released (no upload by hand was needed). Its testers are an email list in Play Console.
+4. Done, saved and not sent for review: the store page in English, French and Arabic. The words are in
+   `store/google-play/<language>/`, the icon is `store/app-icon-512.png`, and the banner and the eight phone pictures
+   are in `store/google-play/screenshots/<language>/`, made from the App Store's real screens by
+   `store/google-play/make_pictures.py`. "AI elements" is answered "do not label": the pictures are screens of the
+   app in a drawn frame, and no image generator made them. Category Education, contact@foorsa.ma, foorsa.ma, every
+   country. To upload pictures in order, send them one at a time: several at once land in any order.
+5. **To do, by a person.** App access ("Informations de connexion"): the demo member (its password is typed by hand)
+   and the free account `app-review@foorsa.test`, which needs no password or code. Then Target audience, which waits
+   for it, and Content rating, whose IARC terms somebody at Foorsa must accept. Account deletion:
    https://student.foorsa.ma/delete-account.html.
-6. Data safety. Encrypted in transit, can be deleted on request, nothing shared or sold. Collected: name, email
-   address, approximate location (the country) for app functionality and for marketing; phone number, optional, for
+6. Data safety, filled in and saved; it can be sent once Target audience is answered. Encrypted in transit, can be
+   deleted on request, nothing shared or sold. Collected: name, email address, approximate location (the country) for app functionality and for marketing; phone number, optional, for
    marketing; user IDs and app interactions for app functionality; crash logs; and, optional, for a Foorsa student
    who uses the Chinese tutor, other in-app messages and voice recordings.
 
