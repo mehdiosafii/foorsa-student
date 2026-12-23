@@ -53,7 +53,7 @@ class Applied(unittest.TestCase):
                 continue
             with self.subTest(path.relative_to(self.root).as_posix()):
                 lines = [line.strip() for line in path.read_text(encoding='utf-8').splitlines()
-                         if 'ma.foorsa.foorsaStudent' in line or 'Foorsa Student' in line]
+                         if 'ma.foorsa.foorsaStudent' in line or 'Foorsa Student' in line or '<string>foorsa_student' in line]
                 self.assertEqual(lines, [])
 
     def test_the_app_knows_it_is_the_public_one(self):
@@ -68,6 +68,7 @@ class Applied(unittest.TestCase):
     def test_iphone(self):
         info = plistlib.loads((self.root / 'ios/Runner/Info.plist').read_bytes())
         self.assertEqual(info['CFBundleDisplayName'], 'Foorsa')
+        self.assertEqual(info['CFBundleName'], 'Foorsa')
         self.assertNotIn('UIBackgroundModes', info)
         self.assertEqual(self.text('ios/Runner.xcodeproj/project.pbxproj').count('= ma.foorsa.studyinchina;'), 3)
         entitlements = plistlib.loads((self.root / 'ios/Runner/Runner.entitlements').read_bytes())
