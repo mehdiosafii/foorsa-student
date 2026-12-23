@@ -75,16 +75,20 @@ Only an account holder can do these; Apple's and Google's APIs cannot.
 
 **App Store Connect**
 
-1. Apps, +, New App: iOS, name "Foorsa: Study in China", language English (U.S.), bundle id
+1. Done on 23 Dec 2026 (app 6851230038). Apps, +, New App: iOS, name "Foorsa: Study in China", language English (U.S.), bundle id
    `ma.foorsa.studyinchina` (the workflow registers it on its first upload run), SKU `foorsa-study-in-china`.
 2. Actions, Public app TestFlight, Run workflow, for the first build.
-3. The words are in `store/app-store/` (English, French, Arabic), with the screenshots in
+3. The listing is written from this repository: `.github/workflows/public-app-listing.yml`, action `fill`
+   (or a push to `main` that changes `.github/public-app-listing-request.txt`) sends the words, the
+   pictures, the categories, the notes and the contact for App Review, and puts the newest build on the
+   version. It can be asked for again, and never submits anything.
+   The words are in `store/app-store/` (English, French, Arabic), with the screenshots in
    `screenshots/<language>/` (`6.9` and `6.3`, the two iPhone displays asked for; made from the real screens by
    foorsa-reward's `scripts/app-store/public-app-screenshots.mjs`); the icon is in the build. Support URL: https://student.foorsa.ma/support.
    Category: Education, then Travel.
-4. **App Review information.** Paste `store/app-store/review-notes.txt` (put the version and the build in
-   its first paragraph). Sign-in information: the demo member of Foorsa Student (Sam Demo), after checking
-   that it signs in. The free account is in the notes and needs no password. Attach the video (below) and
+4. **App Review information.** `fill` sends `store/app-store/review-notes.txt` with the version and the
+   build. Type the sign-in information by hand: the demo member of Foorsa Student (Sam Demo), after
+   checking that it signs in. The free account is in the notes and needs no password. Attach the video (below) and
    add to the notes: "A screen recording made on an iPhone is attached."
 5. **App Privacy.** Privacy policy: https://student.foorsa.ma/privacy-policy.html. Collected, linked to the
    person, never for tracking (the same list as `COLLECTED` in `apply.py`):

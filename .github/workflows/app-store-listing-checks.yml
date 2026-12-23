@@ -1,6 +1,6 @@
 name: App Store listing checks
 
-# What scripts/app_store_listing.py and the shell step of app-store-listing.yml do, held by
+# What scripts/app_store_listing.py (and public_app_listing.py) and the shell step of app-store-listing.yml do, held by
 # scripts/tests against a stand-in for App Store Connect: no key, and nothing sent to Apple.
 # It runs on GitHub's own runner, so the step is run by the bash and the Python that run it
 # for real.
@@ -12,7 +12,10 @@ on:
       - 'scripts/tests/**'
       - 'scripts/testflight_retry.sh'
       - 'store/app-store/**'
+      - 'scripts/public_app_listing.py'
+      - 'public-app/store/app-store/**'
       - '.github/workflows/app-store-listing.yml'
+      - '.github/workflows/public-app-listing.yml'
       - '.github/workflows/app-store-listing-checks.yml'
   workflow_dispatch:
 

@@ -1,0 +1,55 @@
+name: Public app listing
+
+# The App Store listing of the public app, Foorsa: Study in China, from public-app/store/app-store
+# (scripts/public_app_listing.py says what is written and what is left to a person). It never submits
+# the app for review. Started by hand (Actions, Public app listing, Run workflow), or by a push to main
+# that changes .github/public-app-listing-request.txt, for whoever cannot: its first line is "state"
+# or "fill", and nothing under it is read, so a note there is how the same thing is asked again.
+on:
+  push:
+    branches: [main]
+    paths: [.github/public-app-listing-request.txt]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: state (reads only) or fill (writes the texts, the pictures and the notes for App Review)
+        required: true
+        default: state
+        type: choice
+        options: [state, fill]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-app-listing
+  cancel-in-progress: false
+
+jobs:
+  listing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Public app listing
+        env:
+          ASC_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+          ASC_KEY_ID: ${{ vars.APPSTORE_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ vars.APPSTORE_ISSUER_ID }}
+          ACTION: ${{ inputs.action }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = push ]; then
+            file=.github/public-app-listing-request.txt
+            if [ ! -f "$file" ]; then echo "::notice::$file is gone; nothing was asked."; exit 0; fi
+            read -r ACTION < "$file" || true
+          fi
+          case "$ACTION" in
+            state) ;;
+            fill) python3 scripts/public_app_listing.py fill ;;
+            *) echo "::error::Ask for state or fill"; exit 1 ;;
+          esac
+          python3 scripts/public_app_listing.py state
