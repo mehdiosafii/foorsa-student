@@ -1,4 +1,5 @@
-fill
+submit
 Asked 23 Dec 2026 for the owner ("do all by yourself, don't stop until you finish"): the first listing of Foorsa: Study in China. Submits nothing.
 Asked again the same day, build 1.0.0 (2) now in TestFlight: attaches it and writes the notes and the contact for App Review. Submits nothing.
 Asked again the same day, build 1.0.0 (3) now in TestFlight: attaches it and writes its notes. Submits nothing.
+Asked 23 Dec 2026 for the owner ("you do all, also you can accept whatever is needed"): sends version 1.0.0, build 3, to App Review.
