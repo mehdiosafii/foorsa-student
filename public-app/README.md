@@ -81,7 +81,8 @@ Only an account holder can do these; Apple's and Google's APIs cannot.
 3. The listing is written from this repository: `.github/workflows/public-app-listing.yml`, action `fill`
    (or a push to `main` that changes `.github/public-app-listing-request.txt`) sends the words, the
    pictures, the categories, the notes and the contact for App Review, and puts the newest build on the
-   version. It can be asked for again, and never submits anything.
+   version. It can be asked for again, and never submits anything. `submit`, asked for the same way once
+   everything below is done, sends the version to App Review.
    The words are in `store/app-store/` (English, French, Arabic), with the screenshots in
    `screenshots/<language>/` (`6.9` and `6.3`, the two iPhone displays asked for; made from the real screens by
    foorsa-reward's `scripts/app-store/public-app-screenshots.mjs`); the icon is in the build. Support URL: https://student.foorsa.ma/support.
