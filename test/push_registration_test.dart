@@ -338,6 +338,29 @@ void main() {
     expect(sent, ['push: token failed: timeout']);
   });
 
+  testWidgets('a stale Android timeout cannot undo a Firebase refresh during the lookup', (tester) async {
+    final platform = FakePlatform(isIOS: false)..tokenHangs = true;
+    final reports = _RecordedProblems();
+    final push = PushRegistration(platform, reports, now: tester.binding.clock.now);
+    final first = push.token(requestPermission: false, callsEnabled: false);
+    await tester.pump();
+    expect(platform.unanswered, hasLength(1));
+
+    // The refresh is delivered separately from the pending getToken call.
+    await tester.pump(const Duration(seconds: 19));
+    platform.tokenHangs = false;
+    push.fcmTokenRefreshed();
+    await tester.pump(const Duration(seconds: 1));
+    expect((await first)['reason'], 'token: timeout');
+    expect(reports.reasons, ['push: token failed: timeout']);
+
+    final next = await push.token(requestPermission: false, callsEnabled: false);
+    expect(next['status'], 'ready');
+    expect(next['token'], platform.fcm);
+    expect(platform.asked, [false, false]);
+    expect(platform.tokenRequests, 1);
+  });
+
   test('a Firebase refresh still respects revoked notification permission', () async {
     final platform = FakePlatform(isIOS: false)..tokenHangs = true;
     final push = registration(platform);

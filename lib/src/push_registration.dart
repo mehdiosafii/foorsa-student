@@ -191,6 +191,7 @@ class PushRegistration {
   final Duration fcmQuiet;
   final DateTime Function() _now;
   DateTime? _fcmTimedOutAt;
+  int _fcmRefreshRevision = 0;
   Future<void>? _fcmProbe;
 
   bool _ready = false;
@@ -201,6 +202,7 @@ class PushRegistration {
   /// Firebase has a token again. Let the portal's next request read it through
   /// the usual permission checks, even during the quiet period after a timeout.
   void fcmTokenRefreshed() {
+    _fcmRefreshRevision++;
     _fcmTimedOutAt = null;
   }
 
@@ -327,15 +329,16 @@ class PushRegistration {
       }, onError: (Object _) {}).whenComplete(() => _fcmProbe = null);
     } else {
       final wait = apns == null ? fcmWait : remaining(fcmWait, reserve: pluginWait);
+      final refreshAtStart = _fcmRefreshRevision;
       try {
         token = await _fetchToken().timeout(wait);
         _fcmTimedOutAt = null;
         if (token == null || token.isEmpty) failure = 'empty';
       } on TimeoutException {
         failure = 'timeout';
-        // A shortened wait says nothing about Google's reachability. Allow
-        // the next registration to try for the full interval again.
-        _fcmTimedOutAt = wait == fcmWait ? _now() : null;
+        // A shorter wait says nothing about reachability. A refresh during
+        // this lookup also means the next request should try the new token.
+        _fcmTimedOutAt = wait == fcmWait && refreshAtStart == _fcmRefreshRevision ? _now() : null;
       } catch (error) {
         failure = describePushError(error);
       }
