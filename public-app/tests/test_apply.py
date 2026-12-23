@@ -11,6 +11,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[2]
 PUBLIC = ROOT / 'public-app'
@@ -72,6 +73,7 @@ class Applied(unittest.TestCase):
         entitlements = plistlib.loads((self.root / 'ios/Runner/Runner.entitlements').read_bytes())
         self.assertNotIn('aps-environment', entitlements)
         self.assertEqual(entitlements['com.apple.developer.associated-domains'], ['webcredentials:student.foorsa.ma'])
+        self.assertEqual(entitlements['com.apple.developer.applesignin'], ['Default'])
         for language in ('fr', 'ar'):
             strings = dict(re.findall(r'^"(\w+)" = "(.*)";$', self.text(f'ios/Runner/{language}.lproj/InfoPlist.strings'), re.M))
             self.assertEqual(set(strings), {key for key in info if key.endswith('UsageDescription')})
@@ -87,6 +89,21 @@ class Applied(unittest.TestCase):
         self.assertIn('namespace = "ma.foorsa.student"', gradle)
         self.assertFalse((self.root / 'android/app/google-services.json').exists())
         self.assertIn('android:label="Foorsa"', self.text('android/app/src/main/AndroidManifest.xml'))
+
+    def test_signing_in_with_google_and_apple(self):
+        scheme = re.search(r"const signInScheme = '(\w+)';", self.text('lib/src/social_sign_in.dart')).group(1)
+        manifest = self.text('android/app/src/main/AndroidManifest.xml')
+        self.assertEqual(ElementTree.fromstring(manifest).tag, 'manifest')
+        self.assertEqual(manifest.count('com.linusu.flutter_web_auth_2.CallbackActivity'), 1)
+        self.assertIn(f'<data android:scheme="{scheme}"/>', manifest)
+        self.assertIn('android:launchMode="singleTop"', manifest)
+        # Foorsa Student has neither the way back nor Apple's entitlement.
+        self.assertNotIn('flutter_web_auth_2', (ROOT / 'android/app/src/main/AndroidManifest.xml').read_text(encoding='utf-8'))
+        self.assertNotIn('applesignin', (ROOT / 'ios/Runner/Runner.entitlements').read_text(encoding='utf-8'))
+        # The bundle id carries what the entitlement asks for, or Apple refuses to sign the build.
+        self.assertIn('ASSOCIATED_DOMAINS APPLE_ID_AUTH', (ROOT / '.github/workflows/public-testflight.yml').read_text(encoding='utf-8'))
+        # The Swift of the sheet is in the app's own sources.
+        self.assertIn('AppleSignIn.swift in Sources', self.text('ios/Runner.xcodeproj/project.pbxproj'))
 
     def test_the_version_is_its_own(self):
         self.assertRegex(self.text('pubspec.yaml'), rf'(?m)^version: {re.escape(apply.version())}$')

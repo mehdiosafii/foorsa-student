@@ -5,8 +5,8 @@ Everybody. It is not restricted to one company, its staff, partners or clients. 
 
 THREE WAYS IN
 1. No account: on the first screen tap "Look around first". Conversion, Translate, Weather, Halal food, Qibla, Adhan, Explore China and the free recipes open. Only the CSCA and HSK lessons need an account, to save progress.
-2. Free account: any first name, the email app-review@foorsa.test, tick the agreement, "Create my account". This address signs in at once, without the emailed code others type. Profile > "Delete my account" removes it; the same steps make it again.
-3. Foorsa student (Sign-In Information): "I have an account" > "Sign in with a password". Sam Demo is fictional. Every lesson and recipe is open.
+2. Free account: "Continue with email", any first name, the email app-review@foorsa.test, tick the agreement, "Create my account". This address signs in at once, without the emailed code others type. Profile > "Delete my account" removes it; the same steps make it again. "Continue with Apple" and "Continue with Google" make the same account in one tap; Google opens in the system's browser. Deleting the account also withdraws the app from Sign in with Apple.
+3. Foorsa student (Sign-In Information): "Sign in" at the foot of the first screen > "Sign in with a password". Sam Demo is fictional. Every lesson and recipe is open.
 
 WHAT TO TRY
 Translate: download Chinese once, then it works offline; Conversation listens and speaks. Adhan: choose a city and turn on the call to prayer (a local notification). Qibla: turn the phone. Explore China: a 3D flight over 16 cities. Learn: HSK 1 and the first topic of each CSCA subject are free.
@@ -18,7 +18,7 @@ OUR OTHER APPS (4.3)
 Foorsa Student (id6816127081) is unlisted: Foorsa's own clients follow their file there (documents, contract, chat and calls with advisers). None of that is in this app, and an unlisted app cannot become public again. CSCA Help (id6833897349) covers one exam, without the tools.
 
 SERVICES USED
-Hosting and data: Vercel, Supabase. Sign-in emails: Resend. Weather: Open-Meteo. Rates: currency-api (jsDelivr). Films and recipe videos: YouTube's own player, with each creator named. Translation and speech recognition run on the phone with open models (Mozilla, Whisper). AI: only the HSK tutor, for Foorsa students, uses OpenAI, and it asks permission first, naming OpenAI. No payment provider, advertising or tracking.
+Hosting and data: Vercel, Supabase. Sign-in: Apple, Google (only if chosen), emails by Resend. Weather: Open-Meteo. Rates: currency-api (jsDelivr). Films and recipe videos: YouTube's own player, with each creator named. Translation and speech recognition run on the phone with open models (Mozilla, Whisper). AI: only the HSK tutor, for Foorsa students, uses OpenAI, and it asks permission first, naming OpenAI. No payment provider, advertising or tracking.
 
 CONTENT AND REGIONS
 Users cannot post anything or message each other. The app is the same in every region, in English, French and Arabic. It is not offered in China mainland. Photos and the recording of the adhan are freely licensed and credited in the app. It is not in a regulated field.

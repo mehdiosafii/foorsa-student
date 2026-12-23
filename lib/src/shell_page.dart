@@ -40,6 +40,7 @@ import 'shell_capabilities.dart';
 import 'shell_haptics.dart';
 import 'onboarding/flight_loader.dart';
 import 'shell_screens.dart';
+import 'social_sign_in.dart';
 import 'guided_scanner/guided_scan_page.dart';
 import 'guided_scanner/native_document_scanner.dart';
 import 'guided_scanner/scan_document_profile.dart';
@@ -1472,6 +1473,16 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                         ShellLanguage.instance.portalSays(args[0]);
                       }
                       return null;
+                    },
+                  );
+                  // "Continue with Google" and "Continue with Apple", which
+                  // only the public app offers (social_sign_in.dart). The
+                  // answer is a one-time code for the page's own secret.
+                  controller.addJavaScriptHandler(
+                    handlerName: 'FoorsaShellSignIn',
+                    callback: (args) async {
+                      if (!_isTrustedPortal(await controller.getUrl())) return null;
+                      return signInWith(args.isNotEmpty ? args[0] : null, args.length > 1 ? args[1] : null);
                     },
                   );
                   // 'hold': the portal shows its own loader until its first

@@ -33,8 +33,17 @@ What this app does not have, on purpose:
 - **The onboarding and the permissions reminder.** The first screen is the portal's sign-up; each tool
   asks for what it needs when it is used.
 
+What it has and Foorsa Student does not: **Continue with Google and Continue with Apple**
+(`lib/src/social_sign_in.dart`). Google opens in the phone's browser and comes back on `foorsastudy://`
+(`apply.py` adds the activity on Android); Apple's own sheet, on an iPhone or iPad only, is
+`ios/Runner/AppleSignIn.swift`, with the entitlement `apply.py` adds and the capability the release
+workflow turns on for the bundle id. The app only hands the page a one-time code: the server reads it, and a
+button shows only while the server has that way switched on (foorsa-reward, `STUDY_GOOGLE_CLIENT_ID` and
+`STUDY_APPLE_SIGN_IN`).
+
 Try it on a phone or simulator without changing anything:
-`flutter run --dart-define=FOORSA_PUBLIC_APP=true` (it keeps Foorsa Student's id and icon).
+`flutter run --dart-define=FOORSA_PUBLIC_APP=true` (it keeps Foorsa Student's id and icon, so neither
+Google nor Apple can bring the sign-in back to it).
 
 Checks:
 
@@ -96,14 +105,15 @@ On 4 Oct 2026 App Review asked for a recording made on a real iPhone, on the new
 at Foorsa Student. Send one with the first submission: Control Centre, Screen Recording, one take of two
 or three minutes, notifications off.
 
-1. Open the app from the Home Screen. Tap "Look around first".
+1. Open the app from the Home Screen. Show "Continue with Apple" and "Continue with Google", then tap
+   "Look around first".
 2. Conversion, then Weather, then Qibla (Allow the location), then Adhan: turn on the call to prayer and
    allow notifications. Explore China: fly to one city.
 3. Learn, CSCA: the app asks for an account. Create one with a first name and an email of your own, type
    the code.
 4. Open HSK, do two cards. Tap a locked level: the sheet opens; tap Not now.
 5. Profile, Delete my account, confirm.
-6. "I have an account", sign in as the demo member with the password: the locked level is open.
+6. "Sign in", then "Sign in with a password", as the demo member: the locked level is open.
 
 ### What App Review asked for before
 
@@ -116,6 +126,7 @@ or three minutes, notifications off.
 | 2.1, purpose, services used, regions, content of others (4 Oct) | Notes |
 | 3.1.1, is anything digital sold outside the app? (4 Oct) | Notes; on iPhone a lock leads only to signing in |
 | 5.1.2(i), permission before an AI service | The HSK tutor asks, naming OpenAI; the privacy notice says it |
+| 4.8, another sign-in beside Google's (a rule, not asked yet) | "Continue with Apple" stands above it |
 | 1.5, a support page that opens (Quiet) | https://student.foorsa.ma/support |
 
 **Play Console**

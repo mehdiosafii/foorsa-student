@@ -4,12 +4,13 @@ library;
 
 import 'config.dart';
 import 'shell_haptics.dart';
+import 'social_sign_in.dart';
 
 /// Where an iPhone's copy came from (app_distribution.dart): the only words
 /// the portal reads.
 const appDistributions = {'testflight', 'appstore', 'development'};
 
-Map<String, Object> shellCapabilities({required bool isIOS, String? appVersion, String? appBuild, String? distribution, bool push = !AppConfig.publicApp}) => {
+Map<String, Object> shellCapabilities({required bool isIOS, String? appVersion, String? appBuild, String? distribution, bool push = !AppConfig.publicApp, bool publicApp = AppConfig.publicApp}) => {
       // An iframe (a YouTube player) plays in the page instead of leaving
       // the app.
       'embeddedFrames': true,
@@ -39,6 +40,10 @@ Map<String, Object> shellCapabilities({required bool isIOS, String? appVersion, 
       // portal's Settings shows On, Off or Not set up yet. The public app has
       // no push and says nothing.
       if (push) 'push': 2,
+      // What the public app can sign in with through FoorsaShellSignIn
+      // (social_sign_in.dart): Google in the phone's browser, and Apple's own
+      // sheet on an iPhone. Foorsa Student has neither and says nothing.
+      if (publicApp) 'signInWith': signInWays(isIOS: isIOS, publicApp: publicApp),
       // What the page may be granted (portal_permissions.dart). 2, from
       // 1.2.33 (64): the camera and the microphone together, as an iPhone
       // asks for video with sound (the introduction video's studio), and how

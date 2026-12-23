@@ -6,7 +6,8 @@
 The two apps are one source: the same shell around the same portal. This gives the checkout the
 public app's identity (name, bundle id, icon, version, what it says when it asks for a permission)
 and takes out what it does not have (push notifications and calls that ring a closed phone: it is not
-registered with Firebase). Run by the release workflows on their own checkout, or on a copy to try
+registered with Firebase), and lets it sign in with Apple and, through the phone's browser, with
+Google. Run by the release workflows on their own checkout, or on a copy to try
 it; never commit what it changes (`git checkout .` puts it back).
 
 Every place it changes must be there exactly as expected, or it stops: a file that moved on must not
@@ -25,7 +26,24 @@ STUDENT_NAME = 'Foorsa Student'
 BUNDLE_ID = 'ma.foorsa.studyinchina'
 STUDENT_BUNDLE_ID = 'ma.foorsa.foorsaStudent'
 STUDENT_PACKAGE = 'ma.foorsa'
+# What the phone's browser comes back on after Google's page: `signInScheme` in social_sign_in.dart.
+SIGN_IN_SCHEME = 'foorsastudy'
 VERSION = re.compile(r'^version: (\d+\.\d+\.\d+\+\d+)$', re.M)
+
+
+SIGN_IN_ACTIVITY = f'''        <!-- The phone's browser comes back here from Google's sign-in (lib/src/social_sign_in.dart). -->
+        <activity
+            android:name="com.linusu.flutter_web_auth_2.CallbackActivity"
+            android:exported="true"
+            android:taskAffinity="">
+            <intent-filter android:label="flutter_web_auth_2">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="{SIGN_IN_SCHEME}"/>
+            </intent-filter>
+        </activity>
+'''
 
 
 class Unexpected(SystemExit):
@@ -100,6 +118,9 @@ def ios(root):
     entitlements_path = runner / 'Runner.entitlements'
     entitlements = plistlib.loads(entitlements_path.read_bytes())
     entitlements.pop('aps-environment')
+    # "Continue with Apple" (AppleSignIn.swift). The bundle id carries the same capability
+    # (public-testflight.yml).
+    entitlements['com.apple.developer.applesignin'] = ['Default']
     entitlements_path.write_bytes(plistlib.dumps(entitlements, sort_keys=False))
 
     # The document camera's own words, a table keyed by its English: both files together.
@@ -115,6 +136,11 @@ def android(root):
     app = root / 'android/app'
     replace(app / 'build.gradle', f'applicationId = "{STUDENT_PACKAGE}"', f'applicationId = "{BUNDLE_ID}"', 1)
     replace(app / 'src/main/AndroidManifest.xml', f'android:label="{STUDENT_NAME}"', f'android:label="{NAME}"', 1)
+    manifest = app / 'src/main/AndroidManifest.xml'
+    # Google's sign-in opens over the app in a browser tab, and somebody may leave it for the code in
+    # their mail. With Foorsa Student's singleTask, coming back by the app's icon would close the tab.
+    replace(manifest, 'android:launchMode="singleTask"', 'android:launchMode="singleTop"', 1)
+    replace(manifest, '    </application>\n', SIGN_IN_ACTIVITY + '    </application>\n', 1)
     # Firebase's file names the apps it knows, and the build stops on one it does not. Without the
     # file the Firebase plugin is left out (the last line of build.gradle).
     (app / 'google-services.json').unlink()
