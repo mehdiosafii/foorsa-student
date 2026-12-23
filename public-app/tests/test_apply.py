@@ -197,6 +197,20 @@ class Store(unittest.TestCase):
                 for picture in pictures:
                     self.assertEqual(jpeg_size(picture), (width, height), picture)
 
+    def test_every_google_play_language_has_its_own_pictures(self):
+        # Google Play takes two to eight pictures of a phone, at 9:16, and one banner.
+        shown = None
+        for folder in self.files('google-play'):
+            pictures = sorted((PUBLIC / 'store/google-play/screenshots' / folder.name).glob('*.jpg'))
+            names = [picture.name for picture in pictures]
+            shown = shown or names
+            self.assertEqual(names, shown, folder.name)
+            self.assertIn('banner.jpg', names, folder.name)
+            self.assertTrue(2 <= len(names) - 1 <= 8, folder.name)
+            for picture in pictures:
+                size = (1024, 500) if picture.name == 'banner.jpg' else (1080, 1920)
+                self.assertEqual(jpeg_size(picture), size, picture)
+
 
 if __name__ == '__main__':
     unittest.main()
