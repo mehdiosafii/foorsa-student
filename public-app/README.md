@@ -87,9 +87,10 @@ Only an account holder can do these; Apple's and Google's APIs cannot.
    foorsa-reward's `scripts/app-store/public-app-screenshots.mjs`); the icon is in the build. Support URL: https://student.foorsa.ma/support.
    Category: Education, then Travel.
 4. **App Review information.** `fill` sends `store/app-store/review-notes.txt` with the version and the
-   build. Type the sign-in information by hand: the demo member of Foorsa Student (Sam Demo), after
-   checking that it signs in. The free account is in the notes and needs no password. Attach the video (below) and
-   add to the notes: "A screen recording made on an iPhone is attached."
+   build. Type the sign-in information by hand: the made-up student kept in Foorsa's CRM for the reviewers of this
+   app (an address that signs in at once, never written here because it opens the account) and "not needed" as
+   its password. The free account is in the notes and needs no password either. Attach the video (below) and
+   add to the notes: "An iPhone recording is attached."
 5. **App Privacy.** Privacy policy: https://student.foorsa.ma/privacy-policy.html. Collected, linked to the
    person, never for tracking (the same list as `COLLECTED` in `apply.py`):
    - App Functionality **and** Developer's Advertising or Marketing: Name, Email Address, Coarse Location (the
@@ -123,14 +124,14 @@ or three minutes, notifications off.
    the code. "Would you like to study in China?" opens: tap Skip.
 4. Open HSK, do two cards. Tap a locked level: the sheet opens; tap Not now.
 5. Profile, Delete my account, confirm.
-6. "Sign in", then "Sign in with a password", as the demo member: the locked level is open.
+6. "Sign in" as the made-up student (his address, "Send me a link"): the locked level is open.
 
 ### What App Review asked for before
 
 | Asked | Where it is answered |
 |---|---|
 | 3.2, is it for one organisation only? (15 Oct, 2 Nov) | The app is usable by anybody with no account; a member only gets more lessons; notes, "Who can use it" |
-| 2.1(a), a demo account for every kind of user (15 Oct) | Guest, `app-review@foorsa.test`, Sam Demo; notes, "Three ways in" |
+| 2.1(a), a demo account for every kind of user (15 Oct) | Guest, `app-review@foorsa.test`, the made-up student; notes, "Three ways in" |
 | 2.3.3, screenshots of the app in use (15 Oct) | `screenshots/`: tools and lessons, no sign-in or loading screen |
 | 2.1, a recording on a real iPhone (4 Oct) | The video above |
 | 2.1, purpose, services used, regions, content of others (4 Oct) | Notes |

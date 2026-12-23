@@ -113,6 +113,9 @@ def ios(root):
     if info.get('CFBundleDisplayName') != STUDENT_NAME:
         raise Unexpected('Info.plist: the display name is not Foorsa Student')
     info['CFBundleDisplayName'] = NAME
+    # The short name too: iOS's own questions for "Continue with Apple" and "Continue with Google" name
+    # the app by it, and asked for "foorsa_student" in build 2.
+    info['CFBundleName'] = NAME
     # No push and no call that rings a closed phone, so nothing runs in the background. The app
     # delegate starts PushKit only where `voip` is listed.
     info.pop('UIBackgroundModes')

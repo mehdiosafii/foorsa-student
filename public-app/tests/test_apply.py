@@ -53,7 +53,7 @@ class Applied(unittest.TestCase):
                 continue
             with self.subTest(path.relative_to(self.root).as_posix()):
                 lines = [line.strip() for line in path.read_text(encoding='utf-8').splitlines()
-                         if 'ma.foorsa.foorsaStudent' in line or 'Foorsa Student' in line]
+                         if 'ma.foorsa.foorsaStudent' in line or 'Foorsa Student' in line or '<string>foorsa_student' in line]
                 self.assertEqual(lines, [])
 
     def test_the_app_knows_it_is_the_public_one(self):
@@ -68,6 +68,7 @@ class Applied(unittest.TestCase):
     def test_iphone(self):
         info = plistlib.loads((self.root / 'ios/Runner/Info.plist').read_bytes())
         self.assertEqual(info['CFBundleDisplayName'], 'Foorsa')
+        self.assertEqual(info['CFBundleName'], 'Foorsa')
         self.assertNotIn('UIBackgroundModes', info)
         self.assertEqual(self.text('ios/Runner.xcodeproj/project.pbxproj').count('= ma.foorsa.studyinchina;'), 3)
         entitlements = plistlib.loads((self.root / 'ios/Runner/Runner.entitlements').read_bytes())
@@ -172,9 +173,11 @@ class Store(unittest.TestCase):
     def test_app_review_is_told_how_to_get_in(self):
         # Refused before for an account Apple could not use fully (2.1) and as one organisation's app (3.2).
         notes = (PUBLIC / 'store/app-store/review-notes.txt').read_text(encoding='utf-8')
-        for words in ('Look around first', 'app-review@foorsa.test', 'Sam Demo', '(3.2)', '(3.1.1)', '(4.3)', 'OpenAI', 'China mainland'):
+        for words in ('Look around first', 'app-review@foorsa.test', 'made up for review', '(3.2)', '(3.1.1)', '(4.3)', 'OpenAI', 'China mainland'):
             self.assertIn(words, notes)
         self.assertNotRegex(notes, r'(?i)password\s*[:=]')
+        # The made-up student's address opens an account by itself: it goes in the Sign-In Information, never here.
+        self.assertEqual(re.findall(r'[\w.-]+@foorsa\.test', notes), ['app-review@foorsa.test'])
 
     def test_no_listing_promises_what_this_app_does_not_have(self):
         # A member's documents and adviser stay in Foorsa Student: promised here, the app reads as Foorsa's clients' own.
