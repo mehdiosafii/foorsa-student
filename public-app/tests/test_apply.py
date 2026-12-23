@@ -96,11 +96,22 @@ class Applied(unittest.TestCase):
             apply.main(self.root)  # applied already: nothing is where it was
 
 
+def jpeg_size(path):
+    """The width and height a JPEG says it has."""
+    data, at = path.read_bytes(), 2
+    while data[at] == 0xFF:
+        marker, length = data[at + 1], int.from_bytes(data[at + 2:at + 4], 'big')
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            return int.from_bytes(data[at + 7:at + 9], 'big'), int.from_bytes(data[at + 5:at + 7], 'big')
+        at += 2 + length
+    raise ValueError(f'{path} names no size')
+
+
 class Store(unittest.TestCase):
     """The words for the two stores, within what each takes."""
 
     def files(self, store):
-        folders = sorted(path for path in (PUBLIC / 'store' / store).iterdir() if path.is_dir())
+        folders = sorted(path for path in (PUBLIC / 'store' / store).iterdir() if path.is_dir() and path.name != 'screenshots')
         self.assertTrue(folders)
         return folders
 
@@ -134,6 +145,34 @@ class Store(unittest.TestCase):
         for store, name in (('app-store', 'description'), ('google-play', 'full-description')):
             for folder in self.files(store):
                 self.assertIn(said[folder.name[:2]], (folder / f'{name}.txt').read_text(encoding='utf-8'), f'{store}/{folder.name}')
+
+    def test_app_review_is_told_how_to_get_in(self):
+        # Refused before for an account Apple could not use fully (2.1) and as one organisation's app (3.2).
+        notes = (PUBLIC / 'store/app-store/review-notes.txt').read_text(encoding='utf-8')
+        for words in ('Look around first', 'app-review@foorsa.test', 'Sam Demo', '(3.2)', '(3.1.1)', '(4.3)', 'OpenAI', 'China mainland'):
+            self.assertIn(words, notes)
+        self.assertNotRegex(notes, r'(?i)password\s*[:=]')
+
+    def test_no_listing_promises_what_this_app_does_not_have(self):
+        # A member's documents and adviser stay in Foorsa Student: promised here, the app reads as Foorsa's clients' own.
+        promised = {'en': r'(?i)your documents|your adviser|track your application', 'fr': r'(?i)vos documents|votre conseiller', 'ar': r'وثائقك|مستشارك'}
+        for store, name in (('app-store', 'description'), ('google-play', 'full-description')):
+            for folder in self.files(store):
+                self.assertNotRegex((folder / f'{name}.txt').read_text(encoding='utf-8'), promised[folder.name[:2]], f'{store}/{folder.name}')
+
+    def test_every_app_store_language_has_its_own_pictures(self):
+        # App Review refused screenshots that did not show the app in use (2.3.3).
+        sizes = {'6.9': (1320, 2868), '6.3': (1206, 2622)}
+        shown = None
+        for folder in self.files('app-store'):
+            for size, (width, height) in sizes.items():
+                pictures = sorted((PUBLIC / 'store/app-store/screenshots' / folder.name / size).glob('*.jpg'))
+                names = [picture.name for picture in pictures]
+                shown = shown or names
+                self.assertEqual(names, shown, f'{folder.name}/{size}')
+                self.assertTrue(3 <= len(names) <= 10, f'{folder.name}/{size}')
+                for picture in pictures:
+                    self.assertEqual(jpeg_size(picture), (width, height), picture)
 
 
 if __name__ == '__main__':

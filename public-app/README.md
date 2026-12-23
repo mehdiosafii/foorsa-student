@@ -25,9 +25,11 @@ so an app never ships half renamed: when it does, bring it up to date with the f
 
 What this app does not have, on purpose:
 
-- **Push notifications, and calls that ring a closed phone.** It is not registered with Firebase or
-  with Apple's push. A member's adviser call rings while the app is open. The adhan and the calendar's
-  reminders are the phone's own notifications and work.
+- **Anything of a student's file.** A Foorsa student who signs in here has every lesson and recipe, and
+  nothing else: documents, contract, payments, chat and calls stay in Foorsa Student. Apple refused
+  Foorsa Student twice as an app for one organisation only (guideline 3.2).
+- **Push notifications.** It is not registered with Firebase or with Apple's push. The adhan is the
+  phone's own notification and works.
 - **The onboarding and the permissions reminder.** The first screen is the portal's sign-up; each tool
   asks for what it needs when it is used.
 
@@ -67,14 +69,54 @@ Only an account holder can do these; Apple's and Google's APIs cannot.
 1. Apps, +, New App: iOS, name "Foorsa: Study in China", language English (U.S.), bundle id
    `ma.foorsa.studyinchina` (the workflow registers it on its first upload run), SKU `foorsa-study-in-china`.
 2. Actions, Public app TestFlight, Run workflow, for the first build.
-3. The words are in `store/app-store/` (English, French, Arabic); the review notes in
-   `store/app-store/review-notes.txt`; the icon is in the build.
-4. Sign-in information for review: the same demo member as Foorsa Student (Sam Demo).
-5. Privacy: the same answers as Foorsa Student, without push tokens. Privacy policy:
-   https://student.foorsa.ma/privacy-policy.html. Category: Education, then Travel.
-6. **Availability: leave out China mainland.** Its storefront refuses an app that carries CallKit, and
+3. The words are in `store/app-store/` (English, French, Arabic), with the screenshots in
+   `screenshots/<language>/` (`6.9` and `6.3`, the two iPhone displays asked for; made from the real screens by
+   foorsa-reward's `scripts/app-store/public-app-screenshots.mjs`); the icon is in the build. Support URL: https://student.foorsa.ma/support.
+   Category: Education, then Travel.
+4. **App Review information.** Paste `store/app-store/review-notes.txt` (put the version and the build in
+   its first paragraph). Sign-in information: the demo member of Foorsa Student (Sam Demo), after checking
+   that it signs in. The free account is in the notes and needs no password. Attach the video (below) and
+   add to the notes: "A screen recording made on an iPhone is attached."
+5. **App Privacy.** Privacy policy: https://student.foorsa.ma/privacy-policy.html. Collected, linked to the
+   person, for the app to work, never for tracking: Name, Email Address, User ID, Product Interaction
+   (lessons done), and, for a Foorsa student who uses the Chinese tutor, Other User Content and Audio Data.
+   Collected, not linked: Crash Data. The location, what is typed in Translate and what is said in its
+   conversations stay on the phone and are not collected.
+6. **Age rating.** No to everything that is asked, with two answers to read twice: the app has no
+   unrestricted web access and no messages between users; the HSK tutor of a Foorsa student is an AI
+   assistant, which the newer questions ask about.
+7. **Availability: leave out China mainland.** Its storefront refuses an app that carries CallKit, and
    asks for an ICP filing. Students already in China keep the app from their own country's store.
-7. Distribution: Public.
+8. Distribution: Public. The licence agreement must be accepted by the Account Holder before anything
+   can be sent.
+
+### The video Apple asks for
+
+On 4 Oct 2026 App Review asked for a recording made on a real iPhone, on the newest iOS, before it looked
+at Foorsa Student. Send one with the first submission: Control Centre, Screen Recording, one take of two
+or three minutes, notifications off.
+
+1. Open the app from the Home Screen. Tap "Look around first".
+2. Conversion, then Weather, then Qibla (Allow the location), then Adhan: turn on the call to prayer and
+   allow notifications. Explore China: fly to one city.
+3. Learn, CSCA: the app asks for an account. Create one with a first name and an email of your own, type
+   the code.
+4. Open HSK, do two cards. Tap a locked level: the sheet opens; tap Not now.
+5. Profile, Delete my account, confirm.
+6. "I have an account", sign in as the demo member with the password: the locked level is open.
+
+### What App Review asked for before
+
+| Asked | Where it is answered |
+|---|---|
+| 3.2, is it for one organisation only? (15 Oct, 2 Nov) | The app is usable by anybody with no account; a member only gets more lessons; notes, "Who can use it" |
+| 2.1(a), a demo account for every kind of user (15 Oct) | Guest, `app-review@foorsa.test`, Sam Demo; notes, "Three ways in" |
+| 2.3.3, screenshots of the app in use (15 Oct) | `screenshots/`: tools and lessons, no sign-in or loading screen |
+| 2.1, a recording on a real iPhone (4 Oct) | The video above |
+| 2.1, purpose, services used, regions, content of others (4 Oct) | Notes |
+| 3.1.1, is anything digital sold outside the app? (4 Oct) | Notes; on iPhone a lock leads only to signing in |
+| 5.1.2(i), permission before an AI service | The HSK tutor asks, naming OpenAI; the privacy notice says it |
+| 1.5, a support page that opens (Quiet) | https://student.foorsa.ma/support |
 
 **Play Console**
 
@@ -84,7 +126,8 @@ Only an account holder can do these; Apple's and Google's APIs cannot.
 3. Internal testing: upload by hand the first bundle, the `foorsa-study-in-china-google-play-<commit>`
    artifact of `google-play.yml`. Google takes an app's first bundle no other way.
 4. The words are in `store/google-play/`; the icon is `store/app-icon-512.png`.
-5. App access: the demo member, and that a free account needs no password. Account deletion:
+5. App access: the demo member, and the free account `app-review@foorsa.test`, which needs no password or
+   code. Account deletion:
    https://student.foorsa.ma/delete-account.html.
 
 Both listings say that Foorsa is a private company and not affiliated with the Chinese government: keep
