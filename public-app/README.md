@@ -87,10 +87,16 @@ Only an account holder can do these; Apple's and Google's APIs cannot.
    that it signs in. The free account is in the notes and needs no password. Attach the video (below) and
    add to the notes: "A screen recording made on an iPhone is attached."
 5. **App Privacy.** Privacy policy: https://student.foorsa.ma/privacy-policy.html. Collected, linked to the
-   person, for the app to work, never for tracking: Name, Email Address, User ID, Product Interaction
-   (lessons done), and, for a Foorsa student who uses the Chinese tutor, Other User Content and Audio Data.
-   Collected, not linked: Crash Data. The location, what is typed in Translate and what is said in its
-   conversations stay on the phone and are not collected.
+   person, never for tracking (the same list as `COLLECTED` in `apply.py`):
+   - App Functionality **and** Developer's Advertising or Marketing: Name, Email Address, Coarse Location (the
+     country of the connection, nothing nearer). Whoever signs up is on Foorsa's list and may be written to
+     about studying in China.
+   - Developer's Advertising or Marketing: Phone Number, only from somebody who leaves it to be called.
+   - App Functionality: User ID, Product Interaction (lessons done), and, for a Foorsa student who uses the
+     Chinese tutor, Other User Content and Audio Data.
+
+   Collected, not linked: Crash Data. The phone's own position, what is typed in Translate and what is said in
+   its conversations stay on the phone and are not collected.
 6. **Age rating.** No to everything that is asked, with two answers to read twice: the app has no
    unrestricted web access and no messages between users; the HSK tutor of a Foorsa student is an AI
    assistant, which the newer questions ask about.
@@ -110,7 +116,7 @@ or three minutes, notifications off.
 2. Conversion, then Weather, then Qibla (Allow the location), then Adhan: turn on the call to prayer and
    allow notifications. Explore China: fly to one city.
 3. Learn, CSCA: the app asks for an account. Create one with a first name and an email of your own, type
-   the code.
+   the code. "Would you like to study in China?" opens: tap Skip.
 4. Open HSK, do two cards. Tap a locked level: the sheet opens; tap Not now.
 5. Profile, Delete my account, confirm.
 6. "Sign in", then "Sign in with a password", as the demo member: the locked level is open.
@@ -125,6 +131,7 @@ or three minutes, notifications off.
 | 2.1, a recording on a real iPhone (4 Oct) | The video above |
 | 2.1, purpose, services used, regions, content of others (4 Oct) | Notes |
 | 3.1.1, is anything digital sold outside the app? (4 Oct) | Notes; on iPhone a lock leads only to signing in |
+| 5.1.1, is every detail asked for needed? (a rule, not asked yet) | The phone number is optional: Skip is on the screen that asks; notes, "Data kept" |
 | 5.1.2(i), permission before an AI service | The HSK tutor asks, naming OpenAI; the privacy notice says it |
 | 4.8, another sign-in beside Google's (a rule, not asked yet) | "Continue with Apple" stands above it |
 | 1.5, a support page that opens (Quiet) | https://student.foorsa.ma/support |
@@ -140,6 +147,10 @@ or three minutes, notifications off.
 5. App access: the demo member, and the free account `app-review@foorsa.test`, which needs no password or
    code. Account deletion:
    https://student.foorsa.ma/delete-account.html.
+6. Data safety. Encrypted in transit, can be deleted on request, nothing shared or sold. Collected: name, email
+   address, approximate location (the country) for app functionality and for marketing; phone number, optional, for
+   marketing; user IDs and app interactions for app functionality; crash logs; and, optional, for a Foorsa student
+   who uses the Chinese tutor, other in-app messages and voice recordings.
 
 Both listings say that Foorsa is a private company and not affiliated with the Chinese government: keep
 that line. "Study in China" is also the name of official Chinese sites.

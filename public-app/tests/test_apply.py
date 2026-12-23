@@ -74,6 +74,12 @@ class Applied(unittest.TestCase):
         self.assertNotIn('aps-environment', entitlements)
         self.assertEqual(entitlements['com.apple.developer.associated-domains'], ['webcredentials:student.foorsa.ma'])
         self.assertEqual(entitlements['com.apple.developer.applesignin'], ['Default'])
+        privacy = plistlib.loads((self.root / 'ios/Runner/PrivacyInfo.xcprivacy').read_bytes())
+        collected = {entry['NSPrivacyCollectedDataType'].removeprefix('NSPrivacyCollectedDataType'): entry for entry in privacy['NSPrivacyCollectedDataTypes']}
+        self.assertEqual(collected['PhoneNumber']['NSPrivacyCollectedDataTypePurposes'], ['NSPrivacyCollectedDataTypePurposeDeveloperAdvertising'])
+        self.assertFalse(any(entry['NSPrivacyCollectedDataTypeTracking'] for entry in collected.values()))
+        self.assertNotIn('PurchaseHistory', collected)
+        self.assertTrue(privacy['NSPrivacyAccessedAPITypes'])
         for language in ('fr', 'ar'):
             strings = dict(re.findall(r'^"(\w+)" = "(.*)";$', self.text(f'ios/Runner/{language}.lproj/InfoPlist.strings'), re.M))
             self.assertEqual(set(strings), {key for key in info if key.endswith('UsageDescription')})

@@ -46,6 +46,23 @@ SIGN_IN_ACTIVITY = f'''        <!-- The phone's browser comes back here from Goo
 '''
 
 
+# What this app collects, linked to the person and for what: Apple's privacy manifest, and the same
+# answers in App Store Connect (README, "App Privacy"). A person who signs up may be contacted by
+# Foorsa about studying in China, which Apple counts as marketing. Never for tracking.
+WORKS, CONTACTS = 'AppFunctionality', 'DeveloperAdvertising'
+COLLECTED = {
+    'Name': (True, [WORKS, CONTACTS]),
+    'EmailAddress': (True, [WORKS, CONTACTS]),
+    'PhoneNumber': (True, [CONTACTS]),  # Only from somebody who leaves it to be called.
+    'CoarseLocation': (True, [WORKS, CONTACTS]),  # The country of the connection, nothing nearer.
+    'UserID': (True, [WORKS]),
+    'ProductInteraction': (True, [WORKS]),
+    'OtherUserContent': (True, [WORKS]),  # The HSK tutor of a Foorsa student, with the next one.
+    'AudioData': (True, [WORKS]),
+    'CrashData': (False, [WORKS]),
+}
+
+
 class Unexpected(SystemExit):
     pass
 
@@ -122,6 +139,17 @@ def ios(root):
     # (public-testflight.yml).
     entitlements['com.apple.developer.applesignin'] = ['Default']
     entitlements_path.write_bytes(plistlib.dumps(entitlements, sort_keys=False))
+
+    privacy_path = runner / 'PrivacyInfo.xcprivacy'
+    privacy = plistlib.loads(privacy_path.read_bytes())
+    if privacy['NSPrivacyTracking']:
+        raise Unexpected('PrivacyInfo.xcprivacy says the app tracks people')
+    prefix = 'NSPrivacyCollectedDataType'
+    privacy[f'{prefix}s'] = [
+        {prefix: f'{prefix}{kind}', f'{prefix}Linked': linked, f'{prefix}Tracking': False,
+         f'{prefix}Purposes': [f'{prefix}Purpose{purpose}' for purpose in purposes]}
+        for kind, (linked, purposes) in COLLECTED.items()]
+    privacy_path.write_bytes(plistlib.dumps(privacy, sort_keys=False))
 
     # The document camera's own words, a table keyed by its English: both files together.
     replace(runner / 'DocumentScanner.swift', STUDENT_NAME, NAME, 2)
