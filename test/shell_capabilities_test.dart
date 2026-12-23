@@ -51,6 +51,12 @@ void main() {
     expect(shellCapabilities(isIOS: false, distribution: 'testflight').containsKey('distribution'), isFalse);
   });
 
+  test('Foorsa Student signs nobody in with Google or Apple; the public app says which it can', () {
+    expect(shellCapabilities(isIOS: true).containsKey('signInWith'), isFalse);
+    expect(shellCapabilities(isIOS: true, publicApp: true)['signInWith'], ['apple', 'google']);
+    expect(shellCapabilities(isIOS: false, publicApp: true)['signInWith'], ['google']);
+  });
+
   test('the iPhone app answers where its copy came from', () {
     final delegate = File('ios/Runner/AppDelegate.swift').readAsStringSync();
     expect(delegate, contains('"ma.foorsa.student/app"'));

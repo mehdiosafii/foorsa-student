@@ -35,6 +35,8 @@ dependencies:
   audioplayers: 6.8.1
   local_auth: 3.0.2
   flutter_secure_storage: 10.3.4
+  # Google's sign-in in the phone's own browser, for the public app (lib/src/social_sign_in.dart).
+  flutter_web_auth_2: ^6.1.0
 
 # Two Android plugins carry a small Foorsa patch (third_party/README.md).
 dependency_overrides:

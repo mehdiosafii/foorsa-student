@@ -33,8 +33,17 @@ What this app does not have, on purpose:
 - **The onboarding and the permissions reminder.** The first screen is the portal's sign-up; each tool
   asks for what it needs when it is used.
 
+What it has and Foorsa Student does not: **Continue with Google and Continue with Apple**
+(`lib/src/social_sign_in.dart`). Google opens in the phone's browser and comes back on `foorsastudy://`
+(`apply.py` adds the activity on Android); Apple's own sheet, on an iPhone or iPad only, is
+`ios/Runner/AppleSignIn.swift`, with the entitlement `apply.py` adds and the capability the release
+workflow turns on for the bundle id. The app only hands the page a one-time code: the server reads it, and a
+button shows only while the server has that way switched on (foorsa-reward, `STUDY_GOOGLE_CLIENT_ID` and
+`STUDY_APPLE_SIGN_IN`).
+
 Try it on a phone or simulator without changing anything:
-`flutter run --dart-define=FOORSA_PUBLIC_APP=true` (it keeps Foorsa Student's id and icon).
+`flutter run --dart-define=FOORSA_PUBLIC_APP=true` (it keeps Foorsa Student's id and icon, so neither
+Google nor Apple can bring the sign-in back to it).
 
 Checks:
 
@@ -66,22 +75,32 @@ Only an account holder can do these; Apple's and Google's APIs cannot.
 
 **App Store Connect**
 
-1. Apps, +, New App: iOS, name "Foorsa: Study in China", language English (U.S.), bundle id
+1. Done on 23 Dec 2026 (app 6851230038). Apps, +, New App: iOS, name "Foorsa: Study in China", language English (U.S.), bundle id
    `ma.foorsa.studyinchina` (the workflow registers it on its first upload run), SKU `foorsa-study-in-china`.
 2. Actions, Public app TestFlight, Run workflow, for the first build.
-3. The words are in `store/app-store/` (English, French, Arabic), with the screenshots in
+3. The listing is written from this repository: `.github/workflows/public-app-listing.yml`, action `fill`
+   (or a push to `main` that changes `.github/public-app-listing-request.txt`) sends the words, the
+   pictures, the categories, the notes and the contact for App Review, and puts the newest build on the
+   version. It can be asked for again, and never submits anything.
+   The words are in `store/app-store/` (English, French, Arabic), with the screenshots in
    `screenshots/<language>/` (`6.9` and `6.3`, the two iPhone displays asked for; made from the real screens by
    foorsa-reward's `scripts/app-store/public-app-screenshots.mjs`); the icon is in the build. Support URL: https://student.foorsa.ma/support.
    Category: Education, then Travel.
-4. **App Review information.** Paste `store/app-store/review-notes.txt` (put the version and the build in
-   its first paragraph). Sign-in information: the demo member of Foorsa Student (Sam Demo), after checking
-   that it signs in. The free account is in the notes and needs no password. Attach the video (below) and
+4. **App Review information.** `fill` sends `store/app-store/review-notes.txt` with the version and the
+   build. Type the sign-in information by hand: the demo member of Foorsa Student (Sam Demo), after
+   checking that it signs in. The free account is in the notes and needs no password. Attach the video (below) and
    add to the notes: "A screen recording made on an iPhone is attached."
 5. **App Privacy.** Privacy policy: https://student.foorsa.ma/privacy-policy.html. Collected, linked to the
-   person, for the app to work, never for tracking: Name, Email Address, User ID, Product Interaction
-   (lessons done), and, for a Foorsa student who uses the Chinese tutor, Other User Content and Audio Data.
-   Collected, not linked: Crash Data. The location, what is typed in Translate and what is said in its
-   conversations stay on the phone and are not collected.
+   person, never for tracking (the same list as `COLLECTED` in `apply.py`):
+   - App Functionality **and** Developer's Advertising or Marketing: Name, Email Address, Coarse Location (the
+     country of the connection, nothing nearer). Whoever signs up is on Foorsa's list and may be written to
+     about studying in China.
+   - Developer's Advertising or Marketing: Phone Number, only from somebody who leaves it to be called.
+   - App Functionality: User ID, Product Interaction (lessons done), and, for a Foorsa student who uses the
+     Chinese tutor, Other User Content and Audio Data.
+
+   Collected, not linked: Crash Data. The phone's own position, what is typed in Translate and what is said in
+   its conversations stay on the phone and are not collected.
 6. **Age rating.** No to everything that is asked, with two answers to read twice: the app has no
    unrestricted web access and no messages between users; the HSK tutor of a Foorsa student is an AI
    assistant, which the newer questions ask about.
@@ -96,14 +115,15 @@ On 4 Oct 2026 App Review asked for a recording made on a real iPhone, on the new
 at Foorsa Student. Send one with the first submission: Control Centre, Screen Recording, one take of two
 or three minutes, notifications off.
 
-1. Open the app from the Home Screen. Tap "Look around first".
+1. Open the app from the Home Screen. Show "Continue with Apple" and "Continue with Google", then tap
+   "Look around first".
 2. Conversion, then Weather, then Qibla (Allow the location), then Adhan: turn on the call to prayer and
    allow notifications. Explore China: fly to one city.
 3. Learn, CSCA: the app asks for an account. Create one with a first name and an email of your own, type
-   the code.
+   the code. "Would you like to study in China?" opens: tap Skip.
 4. Open HSK, do two cards. Tap a locked level: the sheet opens; tap Not now.
 5. Profile, Delete my account, confirm.
-6. "I have an account", sign in as the demo member with the password: the locked level is open.
+6. "Sign in", then "Sign in with a password", as the demo member: the locked level is open.
 
 ### What App Review asked for before
 
@@ -115,7 +135,9 @@ or three minutes, notifications off.
 | 2.1, a recording on a real iPhone (4 Oct) | The video above |
 | 2.1, purpose, services used, regions, content of others (4 Oct) | Notes |
 | 3.1.1, is anything digital sold outside the app? (4 Oct) | Notes; on iPhone a lock leads only to signing in |
+| 5.1.1, is every detail asked for needed? (a rule, not asked yet) | The phone number is optional: Skip is on the screen that asks; notes, "Data kept" |
 | 5.1.2(i), permission before an AI service | The HSK tutor asks, naming OpenAI; the privacy notice says it |
+| 4.8, another sign-in beside Google's (a rule, not asked yet) | "Continue with Apple" stands above it |
 | 1.5, a support page that opens (Quiet) | https://student.foorsa.ma/support |
 
 **Play Console**
@@ -129,6 +151,10 @@ or three minutes, notifications off.
 5. App access: the demo member, and the free account `app-review@foorsa.test`, which needs no password or
    code. Account deletion:
    https://student.foorsa.ma/delete-account.html.
+6. Data safety. Encrypted in transit, can be deleted on request, nothing shared or sold. Collected: name, email
+   address, approximate location (the country) for app functionality and for marketing; phone number, optional, for
+   marketing; user IDs and app interactions for app functionality; crash logs; and, optional, for a Foorsa student
+   who uses the Chinese tutor, other in-app messages and voice recordings.
 
 Both listings say that Foorsa is a private company and not affiliated with the Chinese government: keep
 that line. "Study in China" is also the name of official Chinese sites.

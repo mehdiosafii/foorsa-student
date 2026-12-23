@@ -66,6 +66,10 @@ import flutter_callkit_incoming
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "FoorsaDocumentScanner") {
       DocumentScanner.register(with: registrar)
     }
+    // Apple's sign-in sheet, which only the public app opens (social_sign_in.dart).
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "FoorsaAppleSignIn") {
+      AppleSignIn.register(with: registrar)
+    }
     // Where this copy came from (app_distribution.dart): the portal tries what
     // is still being tested on TestFlight first.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "FoorsaStudentApp") {

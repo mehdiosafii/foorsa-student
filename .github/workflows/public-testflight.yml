@@ -148,7 +148,7 @@ jobs:
       # the build; the run registers them itself.
       - name: Register the bundle id and its capabilities
         if: env.SIGNING == 'cloud'
-        run: python3 scripts/app_store_connect.py ensure-bundle-id "$BUNDLE_ID" "$APP_NAME" ASSOCIATED_DOMAINS
+        run: python3 scripts/app_store_connect.py ensure-bundle-id "$BUNDLE_ID" "$APP_NAME" ASSOCIATED_DOMAINS APPLE_ID_AUTH
 
       # Apple's API cannot make the app record: until someone makes it on the
       # website, the run builds and signs and then stops with a warning.
@@ -213,7 +213,7 @@ jobs:
 
           # Apple's export signs with the entitlements the archived binary carries, and an archive
           # that was never signed carries none (docs/student-push.md). So it is first signed ad hoc
-          # with the public app's: the saved passwords of student.foorsa.ma, and no push.
+          # with the public app's: the saved passwords of student.foorsa.ma, Sign in with Apple, no push.
           bash scripts/sign_archive_entitlements.sh "$archive" no-push ios/Runner/Runner.entitlements
           rm -rf build/ios/ipa
           xcodebuild -exportArchive -archivePath "$archive" -exportPath build/ios/ipa \

@@ -20,8 +20,13 @@ void main() {
     for (final isIOS in [true, false]) {
       final said = shellCapabilities(isIOS: isIOS);
       expect(said.containsKey('push'), isFalse);
-      expect(said, {...shellCapabilities(isIOS: isIOS, push: true)}..remove('push'));
+      expect({...said}..remove('signInWith'), {...shellCapabilities(isIOS: isIOS, push: true, publicApp: false)}..remove('push'));
     }
+  });
+
+  test('it signs in with Google, and with Apple on an iPhone', () {
+    expect(shellCapabilities(isIOS: true)['signInWith'], ['apple', 'google']);
+    expect(shellCapabilities(isIOS: false)['signInWith'], ['google']);
   });
 
   test('push is never started, and the page is told so without an error', () async {
