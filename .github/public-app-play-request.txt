@@ -1,0 +1,2 @@
+1.0.0+2
+Asked 23 Dec 2026 for the owner: the app now exists in Play Console, so send its first bundle to internal testing.
