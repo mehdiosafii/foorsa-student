@@ -1,10 +1,11 @@
 name: Public app listing
 
 # The App Store listing of the public app, Foorsa: Study in China, from public-app/store/app-store
-# (scripts/public_app_listing.py says what is written and what is left to a person). It never submits
-# the app for review. Started by hand (Actions, Public app listing, Run workflow), or by a push to main
-# that changes .github/public-app-listing-request.txt, for whoever cannot: its first line is "state"
-# or "fill", and nothing under it is read, so a note there is how the same thing is asked again.
+# (scripts/public_app_listing.py says what is written and what is left to a person). It sends the app to
+# App Review only when asked to "submit". Started by hand (Actions, Public app listing, Run workflow), or
+# by a push to main that changes .github/public-app-listing-request.txt, for whoever cannot: its first
+# line is "state", "fill" or "submit", and nothing under it is read, so a note there is how the same thing
+# is asked again.
 on:
   push:
     branches: [main]
@@ -12,11 +13,11 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: state (reads only) or fill (writes the texts, the pictures and the notes for App Review)
+        description: state (reads only), fill (writes the texts, the pictures and the notes for App Review) or submit (sends the version to App Review)
         required: true
         default: state
         type: choice
-        options: [state, fill]
+        options: [state, fill, submit]
 
 permissions:
   contents: read
@@ -49,7 +50,7 @@ jobs:
           fi
           case "$ACTION" in
             state) ;;
-            fill) python3 scripts/public_app_listing.py fill ;;
-            *) echo "::error::Ask for state or fill"; exit 1 ;;
+            fill|submit) python3 scripts/public_app_listing.py "$ACTION" ;;
+            *) echo "::error::Ask for state, fill or submit"; exit 1 ;;
           esac
           python3 scripts/public_app_listing.py state

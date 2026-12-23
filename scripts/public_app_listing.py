@@ -8,10 +8,12 @@ workflow uses. public-app-listing.yml runs it.
   fill    writes the name, subtitle, privacy policy, description, keywords, promotional text,
           support page and pictures in each language, the categories, the copyright, the notes and
           the contact for App Review, and puts the newest valid build on the version.
+  submit  sends the version as it stands to App Review, once the newest build, the notes for it and
+          the demo member's user name are on it. Writes nothing else.
 
 fill never submits anything for review, never touches a version that is in review or on sale, and
 changes only what differs, so it can be asked for again. It leaves to a person, in App Store Connect:
-the demo member's sign-in, App Privacy, the age rating, price, countries, and the submission.
+the demo member's sign-in, App Privacy, the age rating, price and countries.
 It prints no key, no contact detail and no demo account.
 """
 import hashlib
@@ -180,9 +182,13 @@ def newest_build(app_id: str):
     return builds[0]["id"], marketing, builds[0]["attributes"]["version"]
 
 
+def notes_for(marketing: str, number: str) -> str:
+    return read("review-notes.txt").replace("{version}", marketing).replace("{build}", number)
+
+
 def put_review(version_id: str, marketing: str, number: str, contact: dict):
     """The notes for App Review and who they call. The demo member's sign-in is left as it is."""
-    want = {**contact, "notes": read("review-notes.txt").replace("{version}", marketing).replace("{build}", number)}
+    want = {**contact, "notes": notes_for(marketing, number)}
     detail = asc.review_detail(version_id)
     if detail is None:
         asc.request("POST", "/v1/appStoreReviewDetails", body={"data": {
@@ -271,6 +277,57 @@ def fill() -> int:
     return 0
 
 
+def submit() -> int:
+    app = app_for(BUNDLE_ID)
+    versions = asc.app_versions(app["id"]) if app else []
+    version = versions[0] if versions else None
+    if version is None or asc.state_of(version) not in asc.EDITABLE:
+        print(f"::error::The newest version is {asc.state_of(version) if version else 'missing'}: only one being prepared, "
+              "or sent back, is submitted. Nothing was changed.")
+        return 1
+    vid = version["id"]
+    build = newest_build(app["id"])
+    detail = (asc.review_detail(vid) or {}).get("attributes") or {}
+    lacks = []
+    if build is None or asc.attached_build(vid) != build[0]:
+        lacks.append("the newest build is not on the version")
+    # A person may add a line at the end (that a recording is attached).
+    elif not (detail.get("notes") or "").strip().startswith(notes_for(build[1], build[2])):
+        lacks.append("the notes for App Review are not those of the newest build")
+    if not detail.get("demoAccountName"):
+        lacks.append("the demo member's user name is not typed")
+    if not all(detail.get(c) for c in CONTACT):
+        lacks.append("the contact for App Review is not complete")
+    # Apple keeps one open submission: one that holds nothing, or only this version, is taken up.
+    still_open = asc.open_submissions(app["id"])
+    if any(sub["attributes"].get("state") != "READY_FOR_REVIEW" for sub in still_open):
+        lacks.append("a submission is with App Review already")
+    items = [item for sub in still_open for item in asc.submission_items(sub["id"])]
+    if any(asc.item_version(item) != vid for item in items):
+        lacks.append("a submission made in App Store Connect holds something else")
+    if lacks:
+        for one in lacks:
+            print(f"::error::Not submitted: {one}.")
+        return 1
+
+    if still_open:
+        sub = still_open[0]
+    else:
+        sub = asc.request("POST", "/v1/reviewSubmissions", body={"data": {
+            "type": "reviewSubmissions", "attributes": {"platform": "IOS"},
+            "relationships": {"app": {"data": {"type": "apps", "id": app["id"]}}}}})["data"]
+    if not items:
+        asc.request("POST", "/v1/reviewSubmissionItems", body={"data": {
+            "type": "reviewSubmissionItems",
+            "relationships": {"reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sub["id"]}},
+                              "appStoreVersion": {"data": {"type": "appStoreVersions", "id": vid}}}}})
+        time.sleep(10)
+    done = asc.patch(f"/v1/reviewSubmissions/{sub['id']}", "reviewSubmissions", sub["id"], {"submitted": True})["data"]
+    print(f"Submitted {build[1]} ({build[2]}) for review: {done['attributes'].get('state')}. "
+          f"Released {version['attributes'].get('releaseType')}.")
+    return 0
+
+
 def state() -> int:
     app = app_for(BUNDLE_ID)
     if app is None:
@@ -307,7 +364,7 @@ def state() -> int:
 
 
 def main(argv) -> int:
-    commands = {"state": state, "fill": fill}
+    commands = {"state": state, "fill": fill, "submit": submit}
     if len(argv) != 2 or argv[1] not in commands:
         print(__doc__)
         return 2

@@ -69,8 +69,12 @@ class Store:
             self.made += 1
             kind, new = parts[0], f"{parts[0]}-{self.made}"
             data = body["data"]
-            self.things[(kind, new)] = dict(data["attributes"])
+            self.things[(kind, new)] = dict(data.get("attributes") or {})
             self.parents[(kind, new)] = next(iter(data["relationships"].values()))["data"]["id"]
+            if kind == "reviewSubmissions":
+                self.things[(kind, new)]["state"] = "READY_FOR_REVIEW"
+            if kind == "reviewSubmissionItems":
+                self.things[(kind, new)]["of"] = data["relationships"]["appStoreVersion"]["data"]["id"]
             answer = self.one(kind, new)
             if kind == "appScreenshots":
                 size = data["attributes"]["fileSize"]
@@ -87,6 +91,8 @@ class Store:
             return None
         data = body["data"]
         self.things[(parts[0], parts[1])].update(data.get("attributes") or {})
+        if (data.get("attributes") or {}).get("submitted"):
+            self.things[(parts[0], parts[1])]["state"] = "WAITING_FOR_REVIEW"
         for name, to in (data.get("relationships") or {}).items():
             self.links[(parts[1], name)] = to["data"]
         return {"data": self.one(parts[0], parts[1])}
@@ -96,9 +102,16 @@ class Store:
             return {"data": [a for a in (self.one("apps", "new"), self.one("apps", "old")) if a["attributes"]["bundleId"] == query["filter[bundleId]"]]}
         if parts == ["builds"]:
             return {"data": [{"type": "builds", "id": "b2", "attributes": {"version": "2"}}] if self.build and query["filter[app]"] == "new" else []}
+        if parts == ["reviewSubmissions"]:
+            return {"data": self.under("reviewSubmissions", query["filter[app]"])}
         if parts[0] == "builds":
             return {"data": {"type": "preReleaseVersions", "id": "p", "attributes": {"version": "1.0.0"}}}
         what = parts[2]
+        if parts[0] == "reviewSubmissions" and what == "items":
+            found = self.under("reviewSubmissionItems", parts[1])
+            for item in found:
+                item["relationships"] = {"appStoreVersion": {"data": {"id": item["attributes"]["of"]}}}
+            return {"data": found}
         if what in ("primaryCategory", "secondaryCategory", "build"):
             return {"data": self.links.get((parts[1], what))}
         if what == "appStoreReviewDetail":
@@ -229,6 +242,58 @@ class Filling(unittest.TestCase):
 
     def test_the_repository_fits_app_store_connect(self):
         self.assertEqual(public.problems(), [])
+
+
+class Submitting(unittest.TestCase):
+    def ready(self, **detail):
+        store = Store()
+        run(store, "fill")
+        mine = next(k for k in store.things if k[0] == "appStoreReviewDetails" and store.parents[k] == "v1")
+        store.things[mine].update({"demoAccountName": SECRETS["demoAccountName"], **detail})
+        store.writes.clear()
+        return store, mine
+
+    def test_the_version_goes_to_app_review_and_nothing_else_is_written(self):
+        store, _ = self.ready()
+        code, said = run(store, "submit")
+        self.assertEqual(code, 0, said)
+        self.assertIn("Submitted 1.0.0 (2) for review: WAITING_FOR_REVIEW", said)
+        self.assertEqual([(m, p.split("/")[2]) for m, p, _ in store.writes],
+                         [("POST", "reviewSubmissions"), ("POST", "reviewSubmissionItems"), ("PATCH", "reviewSubmissions")])
+
+    def test_one_already_with_app_review_is_not_sent_again(self):
+        store, _ = self.ready()
+        run(store, "submit")
+        store.writes.clear()
+        code, said = run(store, "submit")
+        self.assertEqual((code, store.writes), (1, []))
+        self.assertIn("with App Review already", said)
+
+    def test_a_submission_started_by_hand_is_taken_up(self):
+        store, _ = self.ready()
+        store.things[("reviewSubmissions", "hand")] = {"state": "READY_FOR_REVIEW"}
+        store.parents[("reviewSubmissions", "hand")] = "new"
+        store.things[("reviewSubmissionItems", "x")] = {"of": "v1"}
+        store.parents[("reviewSubmissionItems", "x")] = "hand"
+        code, said = run(store, "submit")
+        self.assertEqual((code, len(store.writes)), (0, 1), said)
+
+    def test_a_line_added_to_the_notes_by_hand_is_fine(self):
+        store, mine = self.ready()
+        store.things[mine]["notes"] += "\nAn iPhone recording is attached."
+        self.assertEqual(run(store, "submit")[0], 0)
+
+    def test_what_is_missing_is_said_and_nothing_is_sent(self):
+        for change, words in (({"demoAccountName": None}, "user name is not typed"), ({"notes": "of another build"}, "not those of the newest build"),
+                              ({"contactPhone": ""}, "contact for App Review")):
+            store, _ = self.ready(**change)
+            code, said = run(store, "submit")
+            self.assertEqual((code, store.writes), (1, []))
+            self.assertIn(words, said)
+
+    def test_a_version_in_review_is_left_alone(self):
+        store = Store(state="WAITING_FOR_REVIEW")
+        self.assertEqual((run(store, "submit")[0], store.writes), (1, []))
 
 
 if __name__ == "__main__":
