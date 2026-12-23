@@ -6,7 +6,7 @@ Everybody. It is not restricted to one company, its staff, partners or clients. 
 THREE WAYS IN
 1. No account: on the first screen tap "Look around first". Conversion, Translate, Weather, Halal food, Qibla, Adhan, Explore China and the free recipes open. Only the CSCA and HSK lessons need an account, to save progress.
 2. Free account: "Continue with email", any first name, the email app-review@foorsa.test, tick the agreement, "Create my account". This address signs in at once, without the emailed code others type. Profile > "Delete my account" removes it; the same steps make it again. "Continue with Apple" and "Continue with Google" make the same account in one tap; Google opens in the system's browser. Deleting the account also withdraws the app from Sign in with Apple.
-3. Foorsa student (Sign-In Information): "Sign in" at the foot of the first screen > "Sign in with a password". Sam Demo is fictional. Every lesson and recipe is open.
+3. Foorsa student, made up for review: "Sign in" on the first screen, the User name of the Sign-In Information, tick the agreement, "Send me a link". It signs in at once: no password, no code. Every lesson and recipe is open.
 
 WHAT TO TRY
 Translate: download Chinese once, then it works offline; Conversation listens and speaks. Adhan: choose a city and turn on the call to prayer (a local notification). Qibla: turn the phone. Explore China: a 3D flight over 16 cities. Learn: HSK 1 and the first topic of each CSCA subject are free.

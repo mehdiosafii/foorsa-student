@@ -172,9 +172,11 @@ class Store(unittest.TestCase):
     def test_app_review_is_told_how_to_get_in(self):
         # Refused before for an account Apple could not use fully (2.1) and as one organisation's app (3.2).
         notes = (PUBLIC / 'store/app-store/review-notes.txt').read_text(encoding='utf-8')
-        for words in ('Look around first', 'app-review@foorsa.test', 'Sam Demo', '(3.2)', '(3.1.1)', '(4.3)', 'OpenAI', 'China mainland'):
+        for words in ('Look around first', 'app-review@foorsa.test', 'made up for review', '(3.2)', '(3.1.1)', '(4.3)', 'OpenAI', 'China mainland'):
             self.assertIn(words, notes)
         self.assertNotRegex(notes, r'(?i)password\s*[:=]')
+        # The made-up student's address opens an account by itself: it goes in the Sign-In Information, never here.
+        self.assertEqual(re.findall(r'[\w.-]+@foorsa\.test', notes), ['app-review@foorsa.test'])
 
     def test_no_listing_promises_what_this_app_does_not_have(self):
         # A member's documents and adviser stay in Foorsa Student: promised here, the app reads as Foorsa's clients' own.
