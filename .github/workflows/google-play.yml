@@ -5,7 +5,7 @@ on:
     branches: [main]
     # .github/google-play-promote.txt names a track to send main's version to,
     # when that version is already in Google Play (no rebuild, no upload).
-    paths: [pubspec.yaml, .github/google-play-promote.txt, crm/pubspec.yaml, public-app/version.yaml]
+    paths: [pubspec.yaml, .github/google-play-promote.txt, crm/pubspec.yaml, public-app/version.yaml, .github/public-app-play-request.txt]
   pull_request:
     paths: ['.github/workflows/google-play.yml', 'scripts/prepare_android_release.py', 'scripts/publish_google_play.py', 'scripts/publish_direct_download.py', pubspec.yaml, .github/google-play-promote.txt]
   workflow_dispatch:
@@ -360,7 +360,9 @@ jobs:
   # production. It is Foorsa Student's source: public-app/apply.py gives this
   # run's own checkout the public app's identity before anything is built. Here
   # for the same reason as direct-download: Google trusts only this file.
-  # Raising public-app/version.yaml on main releases it (public-app/README.md).
+  # Raising public-app/version.yaml on main releases it (public-app/README.md),
+  # and so does a change of .github/public-app-play-request.txt, with the
+  # version as it is: for a version Play did not take the first time.
   public-version:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -382,6 +384,9 @@ jobs:
           current = version(pathlib.Path('public-app/version.yaml').read_text())
           previous = subprocess.run(['git', 'show', f'{sys.argv[1]}:public-app/version.yaml'], capture_output=True, text=True)
           changed = previous.returncode != 0 or version(previous.stdout) != current
+          asked = pathlib.Path('.github/public-app-play-request.txt')
+          before = subprocess.run(['git', 'show', f'{sys.argv[1]}:{asked}'], capture_output=True, text=True)
+          changed = changed or (asked.exists() and before.stdout != asked.read_text())
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write(f'changed={str(changed).lower()}\n')
           PY

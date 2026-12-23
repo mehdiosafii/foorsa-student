@@ -80,6 +80,38 @@ def needs_manual_review_send(error):
     return error.resp.status == 400 and b'changesNotSentForReview' in (error.content or b'')
 
 
+def only_a_draft_is_taken(error):
+    # An app that Play has never published is a "draft app", and it takes a
+    # release only as a draft: "Only releases with status draft may be created
+    # on draft app." The release then waits in Play Console, where the app's
+    # first review is asked for.
+    return error.resp.status == 400 and b'draft app' in (error.content or b'').lower()
+
+
+def commit(edits, package, edit):
+    """Commit the edit. True when it is saved but waits to be sent for review."""
+    try:
+        edits.commit(packageName=package, editId=edit).execute()
+    except HttpError as error:
+        if not needs_manual_review_send(error):
+            raise
+        edits.commit(packageName=package, editId=edit, changesNotSentForReview=True).execute()
+        return True
+    return False
+
+
+def put_on_track(edits, package, edit, track, release):
+    """The release on the track, checked and committed. Returns waiting_for_send."""
+    # The track's releases are replaced: a draft left on it in Play
+    # Console (an earlier bundle) gives way to this one.
+    edits.tracks().update(packageName=package, editId=edit, track=track, body={
+        'track': track,
+        'releases': [release],
+    }).execute()
+    edits.validate(packageName=package, editId=edit).execute()
+    return commit(edits, package, edit)
+
+
 def main():
     package = PACKAGE
     track = os.environ['PLAY_TRACK']
@@ -112,9 +144,9 @@ def main():
     try:
         edit = edits.insert(packageName=package, body={}).execute()['id']
     except HttpError as error:
-        # A new app (the Foorsa CRM's first release): Play takes an app's very
-        # first bundle only from Play Console, and the job saved it as an
-        # artifact before this step. Later versions publish by themselves.
+        # A new app that is not in Play Console yet, or that Play lets nobody
+        # but Play Console send a first bundle to: the job saved the bundle as
+        # an artifact before this step. Later versions publish by themselves.
         if PACKAGE != 'ma.foorsa' and error.resp.status == 404:
             print(f'::warning::Google Play has no app for {package} yet. Create it in Play Console and '
                   'upload the bundle this run saved (its artifact) by hand; later versions publish by themselves.')
@@ -147,20 +179,13 @@ def main():
         release = {'name': f'{name} ({number})', 'versionCodes': [number], 'status': 'completed'}
         if notes:
             release['releaseNotes'] = notes
-        # The track's releases are replaced: a draft left on it in Play
-        # Console (an earlier bundle) gives way to this one.
-        edits.tracks().update(packageName=package, editId=edit, track=track, body={
-            'track': track,
-            'releases': [release],
-        }).execute()
-        edits.validate(packageName=package, editId=edit).execute()
         try:
-            edits.commit(packageName=package, editId=edit).execute()
+            waiting_for_send = put_on_track(edits, package, edit, track, release)
         except HttpError as error:
-            if not needs_manual_review_send(error):
+            if not only_a_draft_is_taken(error):
                 raise
-            edits.commit(packageName=package, editId=edit, changesNotSentForReview=True).execute()
-            waiting_for_send = True
+            release['status'] = 'draft'
+            waiting_for_send = put_on_track(edits, package, edit, track, release)
         committed = True
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
             summary.write(f'Google Play accepted **{name} ({number})** for **{track}**'
@@ -168,11 +193,16 @@ def main():
                           f'Commit: `{os.environ["GITHUB_SHA"]}`. Google review/managed publishing may delay availability.\n')
             if notes_commit:
                 summary.write(f'\nRelease notes as they stood for that version, at `{notes_commit}`.\n')
+            if release['status'] == 'draft':
+                summary.write('\nThe app was never published, so Play took this release as a **draft**: it waits in '
+                              f'Play Console on the {track} track to be rolled out there.\n')
             if waiting_for_send:
                 summary.write('\nPlay Console holds other changes waiting to be sent, so this release is saved '
                               'but not yet sent: Publishing overview → **Send changes for review**.\n')
         if waiting_for_send:
             print('::notice::Saved in Play Console. Send it for review there: Publishing overview → Send changes for review.')
+        if release['status'] == 'draft':
+            print(f'::notice::Saved in Play Console as a draft on the {track} track: roll it out there.')
     finally:
         if not committed:
             edits.delete(packageName=package, editId=edit).execute()

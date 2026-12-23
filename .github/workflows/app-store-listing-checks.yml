@@ -13,6 +13,7 @@ on:
       - 'scripts/testflight_retry.sh'
       - 'store/app-store/**'
       - 'scripts/public_app_listing.py'
+      - 'scripts/publish_google_play.py'
       - 'public-app/store/app-store/**'
       - '.github/workflows/app-store-listing.yml'
       - '.github/workflows/public-app-listing.yml'
