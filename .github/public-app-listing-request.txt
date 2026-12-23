@@ -1,2 +1,3 @@
 fill
 Asked 23 Dec 2026 for the owner ("do all by yourself, don't stop until you finish"): the first listing of Foorsa: Study in China. Submits nothing.
+Asked again the same day, build 1.0.0 (2) now in TestFlight: attaches it and writes the notes and the contact for App Review. Submits nothing.
