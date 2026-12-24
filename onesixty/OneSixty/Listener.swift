@@ -31,6 +31,9 @@ final class Listener {
     private var last: Piece?
     private var run = 0
     private var watchers: [any NSObjectProtocol] = []
+    private var pulse: Task<Void, Never>?
+    /// How the sound of the app was set before we listened.
+    private var before: (category: AVAudioSession.Category, mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions)?
 
     // MARK: Permission
 
@@ -141,6 +144,7 @@ final class Listener {
         #endif
         let session = AVAudioSession.sharedInstance()
         do {
+            if before == nil { before = (session.category, session.mode, session.categoryOptions) }
             // Mixing leaves the sounds of the page alone. Headphones may play, but the iPhone itself listens: their microphones sound worse.
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers])
             try session.setActive(true)
@@ -164,7 +168,8 @@ final class Listener {
         input.installTap(onBus: 0, bufferSize: 2048, format: format) { buffer, _ in tape.add(buffer) }
     }
 
-    private func close() {
+    /// `soon`: it opens again at once, so everything around the microphone stays as it is.
+    private func close(soon: Bool = false) {
         if let engine {
             engine.inputNode.removeTap(onBus: 0)
             engine.stop()
@@ -173,7 +178,12 @@ final class Listener {
         #if DEBUG
         FakeVoice.stop()
         #endif
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        guard !soon else { return }
+        let session = AVAudioSession.sharedInstance()
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        // While the app looks like a recorder, its pages sound much quieter (seen on iOS 26). The learner wants to hear the answer now.
+        if let before { try? session.setCategory(before.category, mode: before.mode, options: before.options) }
+        before = nil
     }
 
     /// A phone call, other headphones or a look at another app stop the microphone. When it is free again, the same answer goes on.
@@ -184,18 +194,36 @@ final class Listener {
         let center = NotificationCenter.default
         let again: @Sendable (Notification) -> Void = { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, let tape = self.tape, self.engine?.isRunning != true else { return }
-                self.close()
-                _ = self.open(tape)
+                guard let self, self.engine?.isRunning != true else { return }
+                self.reopen()
             }
         }
         let names: [Notification.Name] = [.AVAudioEngineConfigurationChange, AVAudioSession.interruptionNotification, UIApplication.didBecomeActiveNotification]
         watchers = names.map { center.addObserver(forName: $0, object: nil, queue: .main, using: again) }
+        // An open microphone sends sound all the time, also when nobody speaks. When nothing comes any more, somebody has taken it without a word.
+        pulse = Task { [weak self] in
+            var last = -1
+            while true {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                guard !Task.isCancelled, let self, let tape = self.tape, !tape.isFull else { return }
+                let now = tape.length
+                if now == last { self.reopen() }
+                last = now
+            }
+        }
+    }
+
+    private func reopen() {
+        guard let tape else { return }
+        close(soon: true)
+        _ = open(tape)
     }
 
     private func unwatch() {
         watchers.forEach { NotificationCenter.default.removeObserver($0) }
         watchers = []
+        pulse?.cancel()
+        pulse = nil
     }
 
     /// The samples as text, and the last piece of what was said. Nil when nothing was running.
@@ -270,6 +298,15 @@ final class Tape: @unchecked Sendable {
         defer { lock.unlock() }
         return data
     }
+
+    /// It grows as long as the microphone is open.
+    var length: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return data.count
+    }
+
+    var isFull: Bool { length >= Self.longest }
 
     private func convert(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
         if converter?.inputFormat != buffer.format {

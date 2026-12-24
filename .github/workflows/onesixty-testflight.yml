@@ -177,8 +177,15 @@ jobs:
           # try.sh <name of the result> <tests…>
           set -o pipefail
           name=$1; shift
-          xcodebuild test-without-building -project OneSixty.xcodeproj -scheme OneSixty -destination "id=$ID" -derivedDataPath "$RUNNER_TEMP/build" \
-            $(printf -- '-only-testing:OneSixtyUITests/%s ' "$@") -resultBundlePath "$RUNNER_TEMP/$name.xcresult" 2>&1 | grep -E "Test Case|error:|\*\*|Failing"
+          try() {
+            rm -rf "$RUNNER_TEMP/$name.xcresult"
+            xcodebuild test-without-building -project OneSixty.xcodeproj -scheme OneSixty -destination "id=$ID" -derivedDataPath "$RUNNER_TEMP/build" \
+              $(printf -- '-only-testing:OneSixtyUITests/%s ' "$@") -resultBundlePath "$RUNNER_TEMP/$name.xcresult" 2>&1 | tee "$RUNNER_TEMP/$name.full" | grep -E "Test Case|error:|\*\*|Failing|^NOTE" | tee "$RUNNER_TEMP/$name.log"
+          }
+          status=0; try "$@" || status=$?
+          # On a slow Mac the first start can end before a single test has begun. That says nothing about the app.
+          if [[ $status != 0 ]] && ! grep -q "Test Case" "$RUNNER_TEMP/$name.log"; then tail -25 "$RUNNER_TEMP/$name.full"; echo "No test has begun. Once more."; status=0; try "$@" || status=$?; fi
+          exit $status
           SH
 
       # The first start of a device takes minutes on a slow Mac, and a test would give up before.
@@ -190,12 +197,30 @@ jobs:
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           xcrun simctl boot "$ID"
           xcrun simctl bootstatus "$ID" | tail -3
+          # And iOS hides its own when it thinks so.
+          for domain in com.apple.keyboard.preferences com.apple.Preferences; do xcrun simctl spawn "$ID" defaults write $domain AutomaticMinimizationEnabled -bool false || true; done
+
+      - name: Speaking and the reminder
+        run: bash "$RUNNER_TEMP/try.sh" voice Online/testSpeaking Online/testReminderAndSettings Online/testKeyboard Taps
+
+      # At once, because the rest takes a long time.
+      - name: What speaking showed
+        if: ${{ !cancelled() && env.ID != '' }}
+        run: bash pictures.sh "$RUNNER_TEMP/speaking" voice
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && env.ID != '' }}
+        with:
+          name: onesixty-${{ matrix.device }}-${{ matrix.image }}-speaking
+          path: ${{ runner.temp }}/speaking
+          retention-days: 14
+          if-no-files-found: ignore
 
       - name: The app, by day
-        run: bash "$RUNNER_TEMP/try.sh" day Online
+        if: ${{ !cancelled() && env.ID != '' }}
+        run: bash "$RUNNER_TEMP/try.sh" day Online/testNewcomer Online/testFrench Online/testArabic Online/testProgressComesBack Online/testNoConnectionAtAll
 
       - name: At night
-        if: always() && env.ID != ''
+        if: ${{ !cancelled() && env.ID != '' }}
         run: |
           xcrun simctl ui "$ID" appearance dark
           status=0; bash "$RUNNER_TEMP/try.sh" night Night || status=$?
@@ -203,11 +228,11 @@ jobs:
           exit $status
 
       - name: A tour with pictures
-        if: always() && env.ID != ''
+        if: ${{ !cancelled() && env.ID != '' }}
         run: bash "$RUNNER_TEMP/try.sh" tour Tour
 
       - name: Without internet
-        if: always() && env.ID != ''
+        if: ${{ !cancelled() && env.ID != '' }}
         run: |
           bash "$RUNNER_TEMP/try.sh" keeping Keeping || true
           printf '127.0.0.1 onesixty-prep.vercel.app\n::1 onesixty-prep.vercel.app\n' | sudo tee -a /etc/hosts > /dev/null
@@ -216,27 +241,11 @@ jobs:
           bash "$RUNNER_TEMP/try.sh" offline Offline
 
       - name: Collect the pictures
-        if: always()
-        run: |
-          mkdir -p "$RUNNER_TEMP/pictures"
-          for x in day night tour offline; do
-            [[ -d "$RUNNER_TEMP/$x.xcresult" ]] || continue
-            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$x.xcresult" --output-path "$RUNNER_TEMP/out-$x" > /dev/null || continue
-            python3 - "$RUNNER_TEMP/out-$x" "$RUNNER_TEMP/pictures" <<'PY'
-          import json, os, re, subprocess, sys
-          source, target = sys.argv[1:]
-          for test in json.load(open(f"{source}/manifest.json")):
-              for a in test["attachments"]:
-                  name = re.sub(r"_\d+_[0-9A-F-]{36}(\.\w+)$", r"\1", a.get("suggestedHumanReadableName") or a["exportedFileName"])
-                  if not name.lower().endswith((".png", ".jpg", ".jpeg", ".heic")): continue
-                  if not name.startswith(("Online", "Night", "Tour", "Offline")): name = f"failed-{test['testIdentifier'].split('/')[-1].strip('()')}-{name}"
-                  subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "80", "-Z", "1400", f"{source}/{a['exportedFileName']}", "--out", f"{target}/{os.path.splitext(name)[0]}.jpg"], stdout=subprocess.DEVNULL)
-          PY
-          done
-          ls "$RUNNER_TEMP/pictures" | head -80
+        if: ${{ !cancelled() }}
+        run: bash pictures.sh "$RUNNER_TEMP/pictures" day night tour keeping offline
 
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: onesixty-${{ matrix.device }}-${{ matrix.image }}
           path: ${{ runner.temp }}/pictures

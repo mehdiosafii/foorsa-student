@@ -16,6 +16,7 @@ The door between page and app is `Bridge.swift` here and `src/lib/native.ts` the
 
 - `WKAppBoundDomains` in `Info.plist` and `Site.hosts` in `App.swift` name the addresses of the site. Without the first one the pages have no offline copy. A new address has to be in an app that people already have before the site moves; `onesixty.foorsa.ma` is in there for that day.
 - The microphone's block runs on a thread of the audio system, so it is written in a place that does not belong to the main thread (`Listener.tap`). `Catch` turns an exception of the audio system into an error.
+- After every answer the app gives back the sound setting it had before (`Listener.close`). As long as an app looks like a recorder, its pages sound much quieter: https://github.com/Cap-go/capacitor-camera-preview/issues/442
 - `ONESIXTY_START`, `ONESIXTY_SEED` and `ONESIXTY_VOICE` exist in test builds only (`#if DEBUG`).
 
 ## A new version
