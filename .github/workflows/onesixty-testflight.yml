@@ -27,7 +27,8 @@ on:
 
 concurrency:
   group: onesixty-testflight-${{ github.ref }}
-  queue: max
+  # A newer push to a pull request makes the older run useless; an upload is never stopped half way.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
