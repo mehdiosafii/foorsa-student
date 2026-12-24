@@ -79,12 +79,14 @@ void send(uint8_t kind, uint32_t id, const void* data, size_t bytes) {
 void send(uint8_t kind, uint32_t id, const std::string& text) { send(kind, id, text.data(), text.size()); }
 void send(uint8_t kind, uint32_t id, const Samples& s) { send(kind, id, s.data(), s.size() * 4); }
 
-// A call's sound is due every few milliseconds: ahead of ordinary work, on the fast cores.
-void urgent() {
+// A call's sound is due every few milliseconds: ahead of ordinary work, on the fast cores. A voice check may wait for it.
+void priority(bool sound) {
 #ifdef _WIN32
-  SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+  SetThreadPriority(GetCurrentThread(), sound ? THREAD_PRIORITY_ABOVE_NORMAL : THREAD_PRIORITY_NORMAL);
 #elif defined(__APPLE__)
-  pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+  pthread_set_qos_class_self_np(sound ? QOS_CLASS_USER_INTERACTIVE : QOS_CLASS_USER_INITIATED, 0);
+#else
+  if (!sound && nice(5) == -1) return;                    // Linux, where only the tests run: this thread alone
 #endif
 }
 
@@ -307,7 +309,7 @@ struct Job { uint8_t kind; uint32_t id; Samples data; int hops; };
 
 class Worker {
  public:
-  Worker(Models& models, const Fbank& bank) : m(models), fbank(bank), thread([this] { work(); }) {}
+  Worker(Models& models, const Fbank& bank, bool sound) : m(models), fbank(bank), thread([this, sound] { priority(sound); work(); }) {}
   ~Worker() {
     { std::lock_guard<std::mutex> lock(mutex); closed = true; }
     ready.notify_one();
@@ -320,7 +322,6 @@ class Worker {
 
  private:
   void work() {
-    urgent();
     std::unique_ptr<Stream> stream;
     int hops = 8;
     Samples waiting;
@@ -407,7 +408,7 @@ bool readAll(void* to, size_t bytes) { return std::fread(to, 1, bytes, stdin) ==
 int serve(Models& models, const char* runtime) {
   const Fbank fbank;
   std::map<uint32_t, std::unique_ptr<Worker>> streams;
-  Worker checks(models, fbank);
+  Worker checks(models, fbank, false);
   std::vector<uint8_t> body;
   for (;;) {
     uint8_t head[9];
@@ -437,7 +438,7 @@ int serve(Models& models, const char* runtime) {
       if (!worker) {
         if (kind != 'O') { streams.erase(id); send('e', id, std::string("no such stream")); continue; }
         if (streams.size() > 4) { streams.erase(id); send('e', id, std::string("too many streams")); continue; }
-        worker = std::make_unique<Worker>(models, fbank);
+        worker = std::make_unique<Worker>(models, fbank, true);
       }
       worker->add(std::move(job));
     } else send('e', id, std::string("unknown request"));
