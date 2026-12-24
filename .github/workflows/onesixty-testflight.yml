@@ -121,19 +121,21 @@ jobs:
           python3 scripts/app_store_connect.py app-exists "$BUNDLE_ID" || [[ $? == 3 ]]
 
   simulator:
+    name: ${{ matrix.device }} on ${{ matrix.image }}
     if: github.event_name == 'pull_request'
     strategy:
       fail-fast: false
       matrix:
         include:
-          # iOS 26, on a Mac that comes at once.
-          - image: macos-26-intel
-            xcode: latest-stable
+          # iOS 26, on a Mac that comes at once and is slow.
+          - { image: macos-26-intel, xcode: latest-stable, device: iPhone }
           # iOS 27, when GitHub has a Mac for it.
-          - image: xcode-27
-            xcode: '^27.1'
+          - { image: xcode-27, xcode: '^27.1', device: iPhone }
+          - { image: xcode-27, xcode: '^27.1', device: iPad }
     runs-on: ${{ matrix.image }}
     timeout-minutes: 90
+    env:
+      DEVICE: ${{ matrix.device }}
     defaults:
       run:
         working-directory: onesixty
@@ -146,76 +148,77 @@ jobs:
         with:
           xcode-version: ${{ matrix.xcode }}
 
-      - name: Build for the simulator
+      # The newest one with the newest iOS that this machine has.
+      - name: Choose and start the device
         run: |
           set -euo pipefail
-          xcodebuild -version
-          xcrun simctl list devices available
-          xcodebuild build-for-testing -project OneSixty.xcodeproj -scheme OneSixty -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > "$RUNNER_TEMP/build.log" 2>&1 \
-            || { grep -E "error:|warning: .*\.swift|fatal" "$RUNNER_TEMP/build.log" | sort -u | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
-          grep -E "OneSixty/.*warning:" "$RUNNER_TEMP/build.log" | sort -u | head -40 || true
-
-      # The newest iPhone, and the newest iPad, that this machine has.
-      - name: Choose an iPhone and an iPad
-        run: |
           xcrun simctl list devices available -j | python3 -c '
-          import json, re, sys
-          found = {}
+          import json, os, re, sys
+          found = []
           for runtime, devices in json.load(sys.stdin)["devices"].items():
               m = re.search(r"iOS-(\d+)-(\d+)", runtime)
               if not m: continue
               for d in devices:
-                  n = d["name"]; v = (int(m[1]), int(m[2]))
-                  k = "IPHONE" if re.fullmatch(r"iPhone \d+( Pro)?", n) else "IPAD" if n.startswith("iPad") and "mini" not in n else None
-                  if k: found.setdefault(k, []).append((v, int((re.search(r"\d+", n) or [0])[0]), n, d["udid"]))
-          for k, all in found.items():
-              best = max(all); print(f"{k}={best[3]}"); print(f"{k}: {best[2]}, iOS {best[0][0]}.{best[0][1]}", file=sys.stderr)
+                  n = d["name"]
+                  if re.fullmatch(r"iPhone \d+( Pro)?", n) if os.environ["DEVICE"] == "iPhone" else n.startswith("iPad") and "mini" not in n:
+                      found.append(((int(m[1]), int(m[2])), int((re.search(r"\d+", n) or [0])[0]), n, d["udid"]))
+          best = max(found); print(f"ID={best[3]}"); print(f"{best[2]}, iOS {best[0][0]}.{best[0][1]}", file=sys.stderr)
           ' >> "$GITHUB_ENV"
+          source "$GITHUB_ENV"
+          xcrun simctl boot "$ID"
 
-      - name: The app on an iPhone
-        id: iphone
+      - name: Build for the simulator
         run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild build-for-testing -project OneSixty.xcodeproj -scheme OneSixty -destination "id=$ID" \
+            -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > "$RUNNER_TEMP/build.log" 2>&1 \
+            || { grep -E "error:|fatal" "$RUNNER_TEMP/build.log" | sort -u | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+          grep -E "OneSixty/.*warning:" "$RUNNER_TEMP/build.log" | sort -u | head -40 || true
+          cat > "$RUNNER_TEMP/try.sh" <<'SH'
+          # try.sh <name of the result> <tests…>
           set -o pipefail
-          xcodebuild test-without-building -project OneSixty.xcodeproj -scheme OneSixty -destination "id=$IPHONE" -derivedDataPath "$RUNNER_TEMP/build" \
-            -only-testing:OneSixtyUITests/Online -resultBundlePath "$RUNNER_TEMP/iphone.xcresult" 2>&1 | grep -E "Test Case|error:|not on the screen|\*\*|Failing" 
+          name=$1; shift
+          xcodebuild test-without-building -project OneSixty.xcodeproj -scheme OneSixty -destination "id=$ID" -derivedDataPath "$RUNNER_TEMP/build" \
+            $(printf -- '-only-testing:OneSixtyUITests/%s ' "$@") -resultBundlePath "$RUNNER_TEMP/$name.xcresult" 2>&1 | grep -E "Test Case|error:|\*\*|Failing"
+          SH
+          xcrun simctl bootstatus "$ID" -b | tail -1
 
-      - name: Without internet
-        if: always() && steps.iphone.outcome != 'skipped'
+      - name: The app, by day
+        run: bash "$RUNNER_TEMP/try.sh" day Online
+
+      - name: At night
+        if: always() && env.ID != ''
         run: |
-          set -o pipefail
-          printf '127.0.0.1 onesixty-prep.vercel.app\n::1 onesixty-prep.vercel.app\n' | sudo tee -a /etc/hosts > /dev/null
-          sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder || true
-          curl -sS --max-time 5 https://onesixty-prep.vercel.app/ > /dev/null && { echo "::error::the site can still be reached"; exit 1; } || true
-          status=0
-          xcodebuild test-without-building -project OneSixty.xcodeproj -scheme OneSixty -destination "id=$IPHONE" -derivedDataPath "$RUNNER_TEMP/build" \
-            -only-testing:OneSixtyUITests/Offline -resultBundlePath "$RUNNER_TEMP/offline.xcresult" 2>&1 | grep -E "Test Case|error:|\*\*|Failing" || status=$?
-          sudo sed -i '' '/onesixty-prep/d' /etc/hosts; sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder || true
+          xcrun simctl ui "$ID" appearance dark
+          status=0; bash "$RUNNER_TEMP/try.sh" night Night || status=$?
+          xcrun simctl ui "$ID" appearance light
           exit $status
 
-      - name: The app on an iPad
-        if: always() && steps.iphone.outcome != 'skipped'
+      - name: Without internet
+        if: always() && env.ID != ''
         run: |
-          set -o pipefail
-          xcodebuild test-without-building -project OneSixty.xcodeproj -scheme OneSixty -destination "id=$IPAD" -derivedDataPath "$RUNNER_TEMP/build" \
-            -only-testing:OneSixtyUITests/Online/testNewcomer -only-testing:OneSixtyUITests/Online/testNight -only-testing:OneSixtyUITests/Online/testSpeaking \
-            -resultBundlePath "$RUNNER_TEMP/ipad.xcresult" 2>&1 | grep -E "Test Case|error:|\*\*|Failing"
+          printf '127.0.0.1 onesixty-prep.vercel.app\n::1 onesixty-prep.vercel.app\n' | sudo tee -a /etc/hosts > /dev/null
+          sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder || true
+          curl -sS --max-time 5 https://onesixty-prep.vercel.app/ > /dev/null 2>&1 && { echo "::error::the site can still be reached"; exit 1; }
+          bash "$RUNNER_TEMP/try.sh" offline Offline
 
       - name: Collect the pictures
         if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/pictures"
-          for x in iphone offline ipad; do
+          for x in day night offline; do
             [[ -d "$RUNNER_TEMP/$x.xcresult" ]] || continue
             xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$x.xcresult" --output-path "$RUNNER_TEMP/out-$x" > /dev/null || continue
-            python3 - "$RUNNER_TEMP/out-$x" "$RUNNER_TEMP/pictures" "$x" <<'PY'
+            python3 - "$RUNNER_TEMP/out-$x" "$RUNNER_TEMP/pictures" <<'PY'
           import json, os, re, subprocess, sys
-          source, target, device = sys.argv[1:]
+          source, target = sys.argv[1:]
           for test in json.load(open(f"{source}/manifest.json")):
               for a in test["attachments"]:
                   name = re.sub(r"_\d+_[0-9A-F-]{36}(\.\w+)$", r"\1", a.get("suggestedHumanReadableName") or a["exportedFileName"])
                   if not name.lower().endswith((".png", ".jpg", ".jpeg", ".heic")): continue
-                  subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "80", "-Z", "1400", f"{source}/{a['exportedFileName']}", "--out", f"{target}/{device}-{os.path.splitext(name)[0]}.jpg"], stdout=subprocess.DEVNULL)
+                  if not name.startswith(("Online", "Night", "Offline")): name = f"failed-{test['testIdentifier'].split('/')[-1].strip('()')}-{name}"
+                  subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "80", "-Z", "1400", f"{source}/{a['exportedFileName']}", "--out", f"{target}/{os.path.splitext(name)[0]}.jpg"], stdout=subprocess.DEVNULL)
           PY
           done
           ls "$RUNNER_TEMP/pictures" | head -80
@@ -223,7 +226,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: onesixty-pictures-${{ matrix.image }}
+          name: onesixty-${{ matrix.device }}-${{ matrix.image }}
           path: ${{ runner.temp }}/pictures
           retention-days: 14
           if-no-files-found: ignore

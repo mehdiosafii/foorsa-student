@@ -10,9 +10,8 @@ class AppTest: XCTestCase {
     override func setUp() async throws { continueAfterFailure = false }
 
     /// `seed` is what the page has saved; an empty one is a newcomer, nil leaves everything as it was.
-    func open(_ path: String = "/app", language: String = "en", seed: [String: Any]? = [:], voice: Bool = false, dark: Bool = false) {
+    func open(_ path: String = "/app", language: String = "en", seed: [String: Any]? = [:], voice: Bool = false) {
         app = XCUIApplication()
-        XCUIDevice.shared.appearance = dark ? .dark : .light
         app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", language == "ar" ? "ar_MA" : language == "fr" ? "fr_FR" : "en_US"]
         app.launchEnvironment["ONESIXTY_START"] = path.hasPrefix("http") ? path : Self.site + path
         if let seed { app.launchEnvironment["ONESIXTY_SEED"] = seed.isEmpty ? "" : String(data: try! JSONSerialization.data(withJSONObject: seed), encoding: .utf8)! }
@@ -40,12 +39,12 @@ class AppTest: XCTestCase {
 
     /// The iPhone's own question, for example for the microphone.
     func allow(_ line: UInt = #line) {
-        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let yes = home.alerts.buttons["Allow"]
         XCTAssertTrue(yes.waitForExistence(timeout: 12), "the iPhone did not ask", line: line)
         picture("asks")
         yes.tap()
     }
+
+    var yes: XCUIElement { XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"].firstMatch }
 
     func picture(_ name: String) {
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -69,17 +68,7 @@ final class Online: AppTest {
     }
 
     func testFrench() { open(language: "fr"); see(app.webViews.firstMatch); see(button("Commencer")); rest(1); picture("today") }
-    func testArabic() { open(language: "ar"); see(app.webViews.firstMatch); rest(4); picture("today") }
-
-    func testNight() {
-        open(seed: Self.known(), dark: true)
-        see(text("Today"))
-        rest(1)
-        picture("today")
-        open("/app/exam?kind=half", seed: Self.known(), dark: true)
-        rest(5)
-        picture("mock-is-white")
-    }
+    func testArabic() { open(language: "ar"); see(app.webViews.firstMatch); see(button("ابدأ").exists ? button("ابدأ") : app.webViews.buttons.firstMatch); rest(1); picture("today") }
 
     /// The progress was only in the app's own copy, so the page can have it from there alone.
     func testProgressComesBack() {
@@ -95,8 +84,7 @@ final class Online: AppTest {
         press("Allow the microphone")
         allow()
         press("Yes, show my words")
-        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        if home.alerts.buttons["Allow"].waitForExistence(timeout: 4) { picture("asks-for-words"); home.alerts.buttons["Allow"].tap() }
+        if yes.waitForExistence(timeout: 4) { picture("asks-for-words"); yes.tap() }
         press("Start now")
         see(button("Finish"))
         rest(9)
@@ -108,11 +96,13 @@ final class Online: AppTest {
         XCTAssertTrue(text("two people who are working outside").exists, "the words are not there")
         press("You")
         rest(1)
+        picture("playing")
     }
 
     func testReminderAndSettings() {
         open("/app/settings", seed: Self.known())
-        see(text("Use it without internet"))
+        see(text("Use it without internet"), 40)
+        XCTAssertTrue(text("1.0.0 (1)").exists, "the page does not know which app it is in")
         press("Set a time")
         rest(0.8)
         picture("sheet")
@@ -139,6 +129,20 @@ final class Online: AppTest {
             rest(0.4)
             picture(language)
         }
+    }
+}
+
+/// The workflow makes the device dark first.
+final class Night: AppTest {
+    func testNight() {
+        open(seed: Self.known())
+        see(button("Start, 15 minutes"))
+        rest(1)
+        picture("today")
+        open("/app/exam?kind=half", seed: Self.known())
+        see(text("Three checks"))
+        rest(1)
+        picture("mock-is-white")
     }
 }
 

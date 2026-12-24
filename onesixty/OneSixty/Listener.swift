@@ -2,15 +2,18 @@ import AVFoundation
 import Speech
 import UIKit
 
-/// A piece of what the learner said. The line grows and corrects itself; `end` says that this part is finished. `turn` counts how often
-/// the service had to start. The page puts the pieces together (`piece` in the web app's `src/lib/engine/mic.ts`).
+/// A piece of what the learner said. The line grows and corrects itself; `end` says that this part is finished. The page puts the pieces
+/// together (`piece` in the web app's `src/lib/engine/mic.ts`).
 struct Piece: Sendable {
+    /// The older service: how often it had to start. The newer one: how many parts are finished.
     var turn: Int
     var text: String
     var end: Bool
     var sure: Double
+    /// From the newer service, whose numbers can be trusted.
+    var firm = false
 
-    var json: [String: Any] { ["n": turn, "text": text, "end": end, "sure": sure] }
+    var json: [String: Any] { ["n": turn, "text": text, "end": end, "sure": sure, "firm": firm] }
 }
 
 /// One answer out loud: its sound and its words at the same time, which no page can have on an iPhone.

@@ -153,7 +153,8 @@ enum Ear {
         var turn = 0
         func told(_ text: AttributedString, _ end: Bool) async {
             let words = String(text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !words.isEmpty { await say(Piece(turn: turn, text: words, end: end, sure: 0)) }
+            // An empty end takes back what was only a breath.
+            if end || !words.isEmpty { await say(Piece(turn: turn, text: words, end: end, sure: 0, firm: true)) }
             if end { turn += 1 }
         }
         do {

@@ -20,7 +20,7 @@ The door between page and app is `Bridge.swift` here and `src/lib/native.ts` the
 
 ## A new version
 
-Change the `version:` line in `version.yaml` (`1.0.1+2`: the second number has to be new every time) in a pull request. The pull request runs the app on a simulated iPhone and iPad, also without internet, and keeps the pictures (`onesixty-pictures`). When it is merged, `.github/workflows/onesixty-testflight.yml` builds, signs and uploads the version, and the group "Foorsa team" gets it.
+Change the `version:` line in `version.yaml` (`1.0.1+2`: the second number has to be new every time) in a pull request. The pull request runs the app on a simulated iPhone and iPad, also without internet, and keeps the pictures (`onesixty-iPhone-…`, `onesixty-iPad-…`). When it is merged, `.github/workflows/onesixty-testflight.yml` builds, signs and uploads the version, and the group "Foorsa team" gets it.
 
 The first upload needs the app record in App Store Connect, which only a person can make: Apps, +, New App, iOS, name OneSixty, bundle ID `ma.foorsa.onesixty`, SKU `onesixty`, Full Access. Then run the workflow from the Actions tab.
 
