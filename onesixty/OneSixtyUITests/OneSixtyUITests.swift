@@ -9,6 +9,12 @@ class AppTest: XCTestCase {
 
     override func setUp() async throws { continueAfterFailure = false }
 
+    /// What the screen showed when something was not as expected.
+    override func record(_ issue: XCTIssue) {
+        picture("failed")
+        super.record(issue)
+    }
+
     /// `seed` is what the page has saved; an empty one is a newcomer, nil leaves everything as it was.
     func open(_ path: String = "/app", language: String = "en", seed: [String: Any]? = [:], voice: Bool = false) {
         app = XCUIApplication()
@@ -30,16 +36,16 @@ class AppTest: XCTestCase {
     func button(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
 
     @discardableResult
-    func see(_ element: XCUIElement, _ seconds: TimeInterval = 25, _ line: UInt = #line) -> XCUIElement {
+    func see(_ element: XCUIElement, _ seconds: TimeInterval = 50, _ line: UInt = #line) -> XCUIElement {
         XCTAssertTrue(element.waitForExistence(timeout: seconds), "not on the screen", line: line)
         return element
     }
 
-    func press(_ name: String, _ line: UInt = #line) { see(button(name), 25, line).tap() }
+    func press(_ name: String, _ line: UInt = #line) { see(button(name), 50, line).tap() }
 
     /// The iPhone's own question, for example for the microphone.
     func allow(_ line: UInt = #line) {
-        XCTAssertTrue(yes.waitForExistence(timeout: 12), "the iPhone did not ask", line: line)
+        XCTAssertTrue(yes.waitForExistence(timeout: 20), "the iPhone did not ask", line: line)
         picture("asks")
         yes.tap()
     }
@@ -97,7 +103,10 @@ final class Online: AppTest {
         rest(0.8)
         picture("result")
         XCTAssertTrue(text("two people who are working outside").exists, "the words are not there")
-        press("You")
+        see(text("Read a model answer"), 40)
+        picture("marked")
+        // A button that stays pressed is no plain button for the test.
+        see(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'You'")).firstMatch).tap()
         rest(1)
         picture("playing")
     }
@@ -120,7 +129,7 @@ final class Online: AppTest {
         open("/app/practice/fill-blanks", seed: Self.known())
         let field = see(app.textFields.firstMatch, 30)
         field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "no keyboard")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20), "no keyboard")
         rest(0.8)
         picture("keyboard")
     }
@@ -128,10 +137,37 @@ final class Online: AppTest {
     func testNoConnectionAtAll() {
         for (language, word) in [("en", "No connection"), ("fr", "Pas de connexion"), ("ar", "لا يوجد اتصال")] {
             open("https://onesixty-prep.vercel.app:444/app", language: language)
-            see(text(word), 40)
+            see(text(word), 70)
             rest(0.4)
             picture(language)
         }
+    }
+}
+
+/// Pictures of everything a learner meets, to look at.
+final class Tour: AppTest {
+    func testTour() {
+        for path in ["learn", "mock", "progress", "settings", "words", "plan", "practice/read-select", "practice/write-photo", "practice/listen-type", "practice/interactive-reading", "practice/interactive-listening", "lesson/ls-fill-blanks-1", "game/sprint", "start"] {
+            open("/app/" + path, seed: Self.known())
+            see(app.webViews.firstMatch)
+            rest(5)
+            picture(path.replacingOccurrences(of: "/", with: "-"))
+        }
+        for path in ["duel", "guess", "about"] {
+            open("/" + path, seed: Self.known())
+            see(app.webViews.firstMatch)
+            rest(5)
+            picture("site-" + path)
+        }
+    }
+}
+
+/// Gives the pages the time to put themselves on the device.
+final class Keeping: AppTest {
+    func testKeepsItself() {
+        open(seed: Self.known())
+        see(button("Start, 15 minutes"), 40)
+        rest(40)
     }
 }
 

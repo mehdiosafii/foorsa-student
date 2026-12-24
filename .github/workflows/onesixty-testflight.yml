@@ -127,9 +127,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # iOS 26, on a Mac that comes at once and is slow.
+          # iOS 26, on an Intel Mac: comes at once, needs forty minutes.
           - { image: macos-26-intel, xcode: latest-stable, device: iPhone }
-          # iOS 27, when GitHub has a Mac for it.
+          # iOS 27, when GitHub has an Apple-silicon Mac for it. A job that gets none ends as cancelled.
           - { image: xcode-27, xcode: '^27.1', device: iPhone }
           - { image: xcode-27, xcode: '^27.1', device: iPad }
     runs-on: ${{ matrix.image }}
@@ -186,8 +186,10 @@ jobs:
         timeout-minutes: 8
         continue-on-error: true
         run: |
+          # A Mac that thinks it has a keyboard shows none on the screen.
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           xcrun simctl boot "$ID"
-          xcrun simctl bootstatus "$ID"
+          xcrun simctl bootstatus "$ID" | tail -3
 
       - name: The app, by day
         run: bash "$RUNNER_TEMP/try.sh" day Online
@@ -200,9 +202,14 @@ jobs:
           xcrun simctl ui "$ID" appearance light
           exit $status
 
+      - name: A tour with pictures
+        if: always() && env.ID != ''
+        run: bash "$RUNNER_TEMP/try.sh" tour Tour
+
       - name: Without internet
         if: always() && env.ID != ''
         run: |
+          bash "$RUNNER_TEMP/try.sh" keeping Keeping || true
           printf '127.0.0.1 onesixty-prep.vercel.app\n::1 onesixty-prep.vercel.app\n' | sudo tee -a /etc/hosts > /dev/null
           sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder || true
           curl -sS --max-time 5 https://onesixty-prep.vercel.app/ > /dev/null 2>&1 && { echo "::error::the site can still be reached"; exit 1; }
@@ -212,7 +219,7 @@ jobs:
         if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/pictures"
-          for x in day night offline; do
+          for x in day night tour offline; do
             [[ -d "$RUNNER_TEMP/$x.xcresult" ]] || continue
             xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$x.xcresult" --output-path "$RUNNER_TEMP/out-$x" > /dev/null || continue
             python3 - "$RUNNER_TEMP/out-$x" "$RUNNER_TEMP/pictures" <<'PY'
@@ -222,7 +229,7 @@ jobs:
               for a in test["attachments"]:
                   name = re.sub(r"_\d+_[0-9A-F-]{36}(\.\w+)$", r"\1", a.get("suggestedHumanReadableName") or a["exportedFileName"])
                   if not name.lower().endswith((".png", ".jpg", ".jpeg", ".heic")): continue
-                  if not name.startswith(("Online", "Night", "Offline")): name = f"failed-{test['testIdentifier'].split('/')[-1].strip('()')}-{name}"
+                  if not name.startswith(("Online", "Night", "Tour", "Offline")): name = f"failed-{test['testIdentifier'].split('/')[-1].strip('()')}-{name}"
                   subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "80", "-Z", "1400", f"{source}/{a['exportedFileName']}", "--out", f"{target}/{os.path.splitext(name)[0]}.jpg"], stdout=subprocess.DEVNULL)
           PY
           done
@@ -320,7 +327,6 @@ jobs:
             -allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
           ipa=$(ls "$RUNNER_TEMP"/ipa/*.ipa | head -n1)
           echo "IPA=$ipa" >> "$GITHUB_ENV"
-          { echo 'NOTES<<END_OF_NOTES'; cat onesixty/what-to-test.txt; echo; echo 'END_OF_NOTES'; } >> "$GITHUB_ENV"
           echo "Signed $BUILD_NAME ($BUILD_NUMBER), $(du -h "$ipa" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload to TestFlight
@@ -331,13 +337,17 @@ jobs:
           issuer-id: ${{ vars.APPSTORE_ISSUER_ID }}
           api-key-id: ${{ vars.APPSTORE_API_KEY_ID }}
           api-private-key: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
-          release-notes: ${{ env.NOTES }}
 
       # Every build reaches the team's internal TestFlight group by itself, also
       # after an upload step that failed while waiting on Apple's processing.
       - name: Make sure the team's TestFlight group gets every build
         if: always() && env.UPLOAD == 'true' && steps.asc.outputs.ready == 'true'
         run: python3 scripts/app_store_connect.py ensure-internal-group "$BUNDLE_ID" "$TESTER_GROUP" --testers "$TESTERS"
+
+      - name: Tell the testers what to try
+        if: env.UPLOAD == 'true' && steps.asc.outputs.ready == 'true'
+        continue-on-error: true
+        run: python3 onesixty/testflight_notes.py "$BUNDLE_ID" "$BUILD_NUMBER" onesixty/what-to-test.txt
 
       - name: Say what happened
         if: env.UPLOAD == 'true'

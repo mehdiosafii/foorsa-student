@@ -12,6 +12,9 @@ final class WebController: UIViewController {
     private var ground = UIColor.ground
     private var patience: Task<Void, Never>?
     private let network = NWPathMonitor()
+    private var begun = false
+    /// The old copy of the progress is put back only until the page has come to life.
+    private var restoring = true
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -29,6 +32,13 @@ final class WebController: UIViewController {
             DispatchQueue.main.async { MainActor.assumeIsolated { if let self, !self.trouble.isHidden { self.start() } } }
         }
         network.start(queue: .global(qos: .utility))
+    }
+
+    /// Not before the view has its place on the screen: a page that loads earlier may never learn how high the clock is.
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        guard !begun else { return }
+        begun = true
         #if DEBUG
         // A test that brings its own beginning wants nothing left of the last one.
         if ProcessInfo.processInfo.environment["ONESIXTY_SEED"] != nil {
@@ -76,7 +86,8 @@ final class WebController: UIViewController {
     private func start() {
         trouble.isHidden = true
         cover.appear()
-        restoreAtStart()
+        restoring = true
+        prepareScripts()
         page.load(URLRequest(url: Site.start, timeoutInterval: 25))
         // A page without a voice is still better than a cover that never goes away.
         patience?.cancel()
@@ -87,11 +98,27 @@ final class WebController: UIViewController {
         }
     }
 
-    /// What the page has lost, the app puts back before it runs.
-    private func restoreAtStart() {
+    /// What runs before the page does: how far it keeps from the edges and, at the start, what it has lost since the last time.
+    private func prepareScripts() {
         let scripts = page.configuration.userContentController
         scripts.removeAllUserScripts()
-        if let script = bridge.vault.script { scripts.addUserScript(script) }
+        scripts.addUserScript(WKUserScript(source: edges, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        if restoring, let script = bridge.vault.script { scripts.addUserScript(script) }
+    }
+
+    /// The clock, the notch and the home bar. iOS tells a page about them by itself, but at a first start sometimes too late, and then the page
+    /// stood under the clock (iOS 26.5). So the page hears it from here too (`--safe-top` in its style sheet).
+    private var edges: String {
+        let space = view.safeAreaInsets
+        let sides = [("top", space.top), ("bottom", space.bottom), ("left", space.left), ("right", space.right)]
+        return "(function(s){\(sides.map { "s.setProperty('--app-\($0.0)','\(Int($0.1.rounded()))px')" }.joined(separator: ";"))})(document.documentElement.style)"
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        guard begun else { return }
+        prepareScripts()
+        run(edges)
     }
 
     private func fail() {
@@ -128,7 +155,10 @@ extension WebController: BridgeHost {
         forgetRestore()
     }
 
-    func forgetRestore() { page.configuration.userContentController.removeAllUserScripts() }
+    func forgetRestore() {
+        restoring = false
+        prepareScripts()
+    }
 
     func look(ground color: UIColor?, lock: Bool) {
         page.allowsBackForwardNavigationGestures = !lock
@@ -203,11 +233,13 @@ extension WebController: WKNavigationDelegate, WKUIDelegate {
         bridge.pageIsGone()
         guard webView.url != nil else { start(); return }
         cover.appear()
-        restoreAtStart()
+        restoring = true
+        prepareScripts()
         webView.reload()
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { bridge.pageIsGone() }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { run(edges) }
 
     /// Only when the iPhone's own recorder has failed does the page ask for the microphone itself. The learner has said yes to the app already.
     func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {

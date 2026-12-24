@@ -219,7 +219,8 @@ final class AnalyzerScribe: Scribe, @unchecked Sendable {
         input.finish()
         let analyzer = self.analyzer
         let reading = self.reading
-        await within(3) {
+        // An older iPhone may still be a few seconds behind. The page waits for eight in all.
+        await within(5) {
             try? await analyzer.finalizeAndFinishThroughEndOfInput()
             await reading.value
         }
