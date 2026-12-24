@@ -1,0 +1,75 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OneSixty"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OneSixty"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OneSixty"
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "في تمارين التحدث يسجّل OneSixty الإجابة، للاستماع إليها والحصول على ملاحظات. ويبقى التسجيل على جهازك."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the speaking tasks OneSixty records your answer, so that you can hear yourself and get feedback. The recording stays on your device."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans les exercices oraux, OneSixty enregistre ta réponse pour que tu puisses t’écouter et recevoir des conseils. L’enregistrement reste sur ton appareil."
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يكتب OneSixty كلامك لفحص الأفكار والكلمات والقواعد. وإذا لم يستطع جهازك ذلك وحده، يرسل الصوت إلى Apple."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OneSixty writes down what you say, to check your ideas, words and grammar. If your device cannot do that alone, it sends the sound to Apple."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OneSixty écrit ce que tu dis pour vérifier tes idées, tes mots et ta grammaire. Si ton appareil ne peut pas le faire seul, il envoie le son à Apple."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

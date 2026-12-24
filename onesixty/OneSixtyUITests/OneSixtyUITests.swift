@@ -1,0 +1,164 @@
+import XCTest
+
+/// The app on a simulated iPhone or iPad, with the live pages. Every test leaves pictures: the workflow hands them over as "onesixty-pictures".
+/// A simulator has no microphone, no vibration and no real App Store iPhone around it: those need a hand.
+@MainActor
+class AppTest: XCTestCase {
+    static let site = "https://onesixty-prep.vercel.app"
+    var app = XCUIApplication()
+
+    override func setUp() async throws { continueAfterFailure = false }
+
+    /// `seed` is what the page has saved; an empty one is a newcomer, nil leaves everything as it was.
+    func open(_ path: String = "/app", language: String = "en", seed: [String: Any]? = [:], voice: Bool = false) {
+        app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", language == "ar" ? "ar_MA" : language == "fr" ? "fr_FR" : "en_US"]
+        app.launchEnvironment["ONESIXTY_START"] = path.hasPrefix("http") ? path : Self.site + path
+        if let seed { app.launchEnvironment["ONESIXTY_SEED"] = seed.isEmpty ? "" : String(data: try! JSONSerialization.data(withJSONObject: seed), encoding: .utf8)! }
+        if voice { app.launchEnvironment["ONESIXTY_VOICE"] = "1" }
+        app.launch()
+    }
+
+    static func known(_ more: [String: Any] = [:]) -> [String: Any] {
+        let today = Int(Date().timeIntervalSince1970 / 86_400)
+        let base: [String: Any] = ["v": 1, "onboarded": true, "placed": true, "log": [["d": today - 1, "s": 600, "n": 9]], "streak": ["run": 1, "best": 1, "days": 1]]
+        return base.merging(more) { $1 }
+    }
+
+    /// Anything on the screen that says this.
+    func text(_ words: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
+    func button(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
+
+    @discardableResult
+    func see(_ element: XCUIElement, _ seconds: TimeInterval = 25, _ line: UInt = #line) -> XCUIElement {
+        XCTAssertTrue(element.waitForExistence(timeout: seconds), "not on the screen", line: line)
+        return element
+    }
+
+    func press(_ name: String, _ line: UInt = #line) { see(button(name), 25, line).tap() }
+
+    /// The iPhone's own question, for example for the microphone.
+    func allow(_ line: UInt = #line) {
+        XCTAssertTrue(yes.waitForExistence(timeout: 12), "the iPhone did not ask", line: line)
+        picture("asks")
+        yes.tap()
+    }
+
+    var yes: XCUIElement { XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"].firstMatch }
+
+    func picture(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "\(String(describing: type(of: self)))-\(self.name.split(separator: " ").last?.dropLast() ?? "")-\(name)"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+    func rest(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+}
+
+final class Online: AppTest {
+    func testNewcomer() {
+        open()
+        see(text("Find out where you stand"))
+        rest(1)
+        picture("today")
+        press("Start")
+        see(text("Real or invented?"))
+        rest(0.6)
+        picture("check")
+        XCUIDevice.shared.press(.home)
+        rest(2)
+        picture("icon")
+    }
+
+    func testFrench() { open(language: "fr"); see(app.webViews.firstMatch); see(button("Commencer")); rest(1); picture("today") }
+    func testArabic() { open(language: "ar"); see(app.webViews.firstMatch); see(button("ابدأ").exists ? button("ابدأ") : app.webViews.buttons.firstMatch); rest(1); picture("today") }
+
+    /// The progress was only in the app's own copy, so the page can have it from there alone.
+    func testProgressComesBack() {
+        open(seed: Self.known(["profile": ["target": 135, "exam": NSNull(), "plan": "standard", "lang": "en"]]))
+        see(text("Goal 135"))
+        XCTAssertFalse(text("Find out where you stand").exists, "the app forgot the learner")
+        rest(1)
+        picture("today")
+    }
+
+    func testSpeaking() {
+        open("/app/practice/speak-photo", seed: Self.known(), voice: true)
+        press("Allow the microphone")
+        allow()
+        press("Yes, show my words")
+        if yes.waitForExistence(timeout: 4) { picture("asks-for-words"); yes.tap() }
+        press("Start now")
+        see(button("Finish"))
+        rest(9)
+        picture("speaking")
+        press("Finish")
+        see(text("The app heard"), 40)
+        rest(0.8)
+        picture("result")
+        XCTAssertTrue(text("two people who are working outside").exists, "the words are not there")
+        press("You")
+        rest(1)
+        picture("playing")
+    }
+
+    func testReminderAndSettings() {
+        open("/app/settings", seed: Self.known())
+        see(text("Use it without internet"), 40)
+        XCTAssertTrue(text("1.0.0 (1)").exists, "the page does not know which app it is in")
+        press("Set a time")
+        rest(0.8)
+        picture("sheet")
+        press("Remind me")
+        allow()
+        see(text("Done. See you at"))
+        rest(0.5)
+        picture("done")
+    }
+
+    func testKeyboard() {
+        open("/app/practice/fill-blanks", seed: Self.known())
+        let field = see(app.textFields.firstMatch, 30)
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "no keyboard")
+        rest(0.8)
+        picture("keyboard")
+    }
+
+    func testNoConnectionAtAll() {
+        for (language, word) in [("en", "No connection"), ("fr", "Pas de connexion"), ("ar", "لا يوجد اتصال")] {
+            open("https://onesixty-prep.vercel.app:444/app", language: language)
+            see(text(word), 40)
+            rest(0.4)
+            picture(language)
+        }
+    }
+}
+
+/// The workflow makes the device dark first.
+final class Night: AppTest {
+    func testNight() {
+        open(seed: Self.known())
+        see(button("Start, 15 minutes"))
+        rest(1)
+        picture("today")
+        open("/app/exam?kind=half", seed: Self.known())
+        see(text("Three checks"))
+        rest(1)
+        picture("mock-is-white")
+    }
+}
+
+/// The workflow takes the site away from the machine first (/etc/hosts). What was opened before must open again.
+final class Offline: AppTest {
+    func testOpensWithoutInternet() {
+        open(seed: nil)
+        see(text("Today"), 30)
+        rest(2)
+        picture("today")
+        open("/app/practice/fill-blanks", seed: nil)
+        see(app.textFields.firstMatch, 30)
+        rest(1)
+        picture("task")
+    }
+}

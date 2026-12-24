@@ -1,0 +1,362 @@
+# Builds OneSixty (onesixty/), the Duolingo English Test practice app, for iPhone
+# and iPad and uploads it to TestFlight (onesixty/README.md).
+#
+# - A push to main that changes the `version:` line of onesixty/version.yaml
+#   builds that version and uploads it.
+# - A pull request that touches onesixty/ or this file runs the app on simulated
+#   iPhones and iPads against the live pages, hands over the pictures, and
+#   builds and signs the app without uploading it.
+# - Run workflow (Actions tab) builds and uploads the version in version.yaml:
+#   the first upload, once the App Store Connect app record exists.
+# - Until that record exists, an upload run builds and signs, then stops with a
+#   warning instead of failing.
+#
+# Signing: Apple signs in the cloud with the team's App Store Connect key, as for
+# the other apps here; no certificate leaves anybody's Mac. The run registers the
+# bundle id itself (scripts/app_store_connect.py ensure-bundle-id). The app record
+# is made once on the website: Apple's API cannot.
+name: OneSixty TestFlight
+
+on:
+  push:
+    branches: [main]
+    paths: [onesixty/version.yaml]
+  pull_request:
+    paths: ['onesixty/**', .github/workflows/onesixty-testflight.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: onesixty-testflight-${{ github.ref }}
+  # A newer push to a pull request makes the older run useless; an upload is never stopped half way.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  BUNDLE_ID: ma.foorsa.onesixty
+  APP_NAME: OneSixty
+  TEAM_ID: G865J7CMBG
+  TESTER_GROUP: Foorsa team
+  TESTERS: m.elihsani@icloud.com,haitam202@icloud.com
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      name: ${{ steps.read.outputs.name }}
+      number: ${{ steps.read.outputs.number }}
+      build: ${{ steps.read.outputs.build }}
+      upload: ${{ steps.read.outputs.upload }}
+      mac: ${{ steps.read.outputs.mac }}
+      xcode: ${{ steps.read.outputs.xcode }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - id: read
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          version_of() { grep -E '^version:' | head -n1 | sed -E 's/^version:[[:space:]]*//; s/[[:space:]]+#.*$//; s/[[:space:]]+$//' | tr -d "\"'"; }
+          version=$(version_of < onesixty/version.yaml)
+          name=${version%%+*}
+          number=${version#*+}
+          if ! [[ "$name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$number" =~ ^[0-9]+$ && "$version" == *+* ]]; then
+            echo "::error file=onesixty/version.yaml::version must look like 1.0.0+1, found '$version'"
+            exit 1
+          fi
+          mac=$(grep -E '^mac:' onesixty/version.yaml | head -n1 | sed -E 's/^mac:[[:space:]]*//; s/[[:space:]].*$//')
+          case "$mac" in
+            macos-26 | macos-26-intel) xcode=latest-stable ;;
+            xcode-27) xcode='^27.1' ;;
+            *) echo "::error file=onesixty/version.yaml::mac must be macos-26-intel, macos-26 or xcode-27, found '$mac'"; exit 1 ;;
+          esac
+          build=true
+          upload=false
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            upload=true
+          elif [[ "$EVENT" == push ]]; then
+            upload=true
+            if [[ -n "$BEFORE" && "$BEFORE" != 0000000000000000000000000000000000000000 ]] \
+              && git fetch --quiet --depth=1 origin "$BEFORE"; then
+              previous=$(git show "$BEFORE:onesixty/version.yaml" 2>/dev/null | version_of || true)
+              if [[ "$previous" == "$version" ]]; then
+                build=false
+                echo "onesixty/version.yaml changed but its version is still $version: nothing to release."
+              fi
+            fi
+          fi
+          {
+            echo "name=$name"
+            echo "number=$number"
+            echo "build=$build"
+            echo "upload=$upload"
+            echo "mac=$mac"
+            echo "xcode=$xcode"
+          } >> "$GITHUB_OUTPUT"
+          echo "### OneSixty $name ($number) on $mac: build=$build, upload=$upload" >> "$GITHUB_STEP_SUMMARY"
+
+  # Needs no Mac, so the bundle id is there early: App Store Connect offers it for the app record.
+  register:
+    needs: version
+    if: needs.version.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASC_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+      ASC_KEY_ID: ${{ vars.APPSTORE_API_KEY_ID }}
+      ASC_ISSUER_ID: ${{ vars.APPSTORE_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Register the bundle id
+        if: env.ASC_KEY != ''
+        run: |
+          python3 scripts/app_store_connect.py ensure-bundle-id "$BUNDLE_ID" "$APP_NAME"
+          python3 scripts/app_store_connect.py app-exists "$BUNDLE_ID" || [[ $? == 3 ]]
+
+  simulator:
+    name: ${{ matrix.device }} on ${{ matrix.image }}
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # iOS 26, on a Mac that comes at once and is slow.
+          - { image: macos-26-intel, xcode: latest-stable, device: iPhone }
+          # iOS 27, when GitHub has a Mac for it.
+          - { image: xcode-27, xcode: '^27.1', device: iPhone }
+          - { image: xcode-27, xcode: '^27.1', device: iPad }
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 90
+    env:
+      DEVICE: ${{ matrix.device }}
+    defaults:
+      run:
+        working-directory: onesixty
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: ${{ matrix.xcode }}
+
+      # The newest one with the newest iOS that this machine has.
+      - name: Choose the device
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices available -j | python3 -c '
+          import json, os, re, sys
+          found = []
+          for runtime, devices in json.load(sys.stdin)["devices"].items():
+              m = re.search(r"iOS-(\d+)-(\d+)", runtime)
+              if not m: continue
+              for d in devices:
+                  n = d["name"]
+                  if re.fullmatch(r"iPhone \d+( Pro)?", n) if os.environ["DEVICE"] == "iPhone" else n.startswith("iPad") and "mini" not in n:
+                      found.append(((int(m[1]), int(m[2])), int((re.search(r"\d+", n) or [0])[0]), n, d["udid"]))
+          best = max(found); print(f"ID={best[3]}"); print(f"{best[2]}, iOS {best[0][0]}.{best[0][1]}", file=sys.stderr)
+          ' >> "$GITHUB_ENV"
+
+      - name: Build for the simulator
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild build-for-testing -project OneSixty.xcodeproj -scheme OneSixty -destination "id=$ID" \
+            -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > "$RUNNER_TEMP/build.log" 2>&1 \
+            || { grep -E "error:|fatal" "$RUNNER_TEMP/build.log" | sort -u | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+          grep -E "OneSixty/.*warning:" "$RUNNER_TEMP/build.log" | sort -u | head -40 || true
+          cat > "$RUNNER_TEMP/try.sh" <<'SH'
+          # try.sh <name of the result> <tests…>
+          set -o pipefail
+          name=$1; shift
+          xcodebuild test-without-building -project OneSixty.xcodeproj -scheme OneSixty -destination "id=$ID" -derivedDataPath "$RUNNER_TEMP/build" \
+            $(printf -- '-only-testing:OneSixtyUITests/%s ' "$@") -resultBundlePath "$RUNNER_TEMP/$name.xcresult" 2>&1 | grep -E "Test Case|error:|\*\*|Failing"
+          SH
+
+      # The first start of a device takes minutes on a slow Mac, and a test would give up before.
+      - name: Start the device
+        timeout-minutes: 8
+        continue-on-error: true
+        run: |
+          xcrun simctl boot "$ID"
+          xcrun simctl bootstatus "$ID"
+
+      - name: The app, by day
+        run: bash "$RUNNER_TEMP/try.sh" day Online
+
+      - name: At night
+        if: always() && env.ID != ''
+        run: |
+          xcrun simctl ui "$ID" appearance dark
+          status=0; bash "$RUNNER_TEMP/try.sh" night Night || status=$?
+          xcrun simctl ui "$ID" appearance light
+          exit $status
+
+      - name: Without internet
+        if: always() && env.ID != ''
+        run: |
+          printf '127.0.0.1 onesixty-prep.vercel.app\n::1 onesixty-prep.vercel.app\n' | sudo tee -a /etc/hosts > /dev/null
+          sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder || true
+          curl -sS --max-time 5 https://onesixty-prep.vercel.app/ > /dev/null 2>&1 && { echo "::error::the site can still be reached"; exit 1; }
+          bash "$RUNNER_TEMP/try.sh" offline Offline
+
+      - name: Collect the pictures
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/pictures"
+          for x in day night offline; do
+            [[ -d "$RUNNER_TEMP/$x.xcresult" ]] || continue
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$x.xcresult" --output-path "$RUNNER_TEMP/out-$x" > /dev/null || continue
+            python3 - "$RUNNER_TEMP/out-$x" "$RUNNER_TEMP/pictures" <<'PY'
+          import json, os, re, subprocess, sys
+          source, target = sys.argv[1:]
+          for test in json.load(open(f"{source}/manifest.json")):
+              for a in test["attachments"]:
+                  name = re.sub(r"_\d+_[0-9A-F-]{36}(\.\w+)$", r"\1", a.get("suggestedHumanReadableName") or a["exportedFileName"])
+                  if not name.lower().endswith((".png", ".jpg", ".jpeg", ".heic")): continue
+                  if not name.startswith(("Online", "Night", "Offline")): name = f"failed-{test['testIdentifier'].split('/')[-1].strip('()')}-{name}"
+                  subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "80", "-Z", "1400", f"{source}/{a['exportedFileName']}", "--out", f"{target}/{os.path.splitext(name)[0]}.jpg"], stdout=subprocess.DEVNULL)
+          PY
+          done
+          ls "$RUNNER_TEMP/pictures" | head -80
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: onesixty-${{ matrix.device }}-${{ matrix.image }}
+          path: ${{ runner.temp }}/pictures
+          retention-days: 14
+          if-no-files-found: ignore
+
+  ios:
+    needs: [version, register]
+    if: needs.version.outputs.build == 'true'
+    runs-on: ${{ needs.version.outputs.mac }}
+    timeout-minutes: 60
+    env:
+      BUILD_NAME: ${{ needs.version.outputs.name }}
+      BUILD_NUMBER: ${{ needs.version.outputs.number }}
+      UPLOAD: ${{ needs.version.outputs.upload }}
+      HAS_ASC_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY != '' && vars.APPSTORE_API_KEY_ID != '' && vars.APPSTORE_ISSUER_ID != '' }}
+      ASC_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+      ASC_KEY_ID: ${{ vars.APPSTORE_API_KEY_ID }}
+      ASC_ISSUER_ID: ${{ vars.APPSTORE_ISSUER_ID }}
+    steps:
+      - name: Choose how to sign
+        run: |
+          if [[ "$HAS_ASC_KEY" == true ]]; then signing=cloud; else signing=none; fi
+          if [[ "$UPLOAD" == true && "$signing" == none ]]; then
+            echo "::error::Uploading needs APPSTORE_API_PRIVATE_KEY, APPSTORE_API_KEY_ID and APPSTORE_ISSUER_ID (README.md, iOS release build)."
+            exit 1
+          fi
+          echo "SIGNING=$signing" >> "$GITHUB_ENV"
+          echo "Signing: $signing" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Check App Store Connect has the app and this build number is free
+        id: asc
+        if: env.UPLOAD == 'true'
+        run: |
+          status=0
+          python3 scripts/app_store_connect.py app-exists "$BUNDLE_ID" || status=$?
+          if [[ $status == 3 ]]; then
+            echo "::warning::App Store Connect has no app for $BUNDLE_ID yet. Create \"$APP_NAME\" there (onesixty/README.md), then run this workflow again from the Actions tab."
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ $status == 0 ]] || exit "$status"
+          python3 scripts/app_store_connect.py check-build-number "$BUNDLE_ID" "$BUILD_NUMBER"
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: ${{ needs.version.outputs.xcode }}
+
+      - name: Build
+        working-directory: onesixty
+        run: |
+          set -euo pipefail
+          xcodebuild archive -project OneSixty.xcodeproj -scheme OneSixty -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/OneSixty.xcarchive" -derivedDataPath "$RUNNER_TEMP/build" \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO MARKETING_VERSION="$BUILD_NAME" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" > "$RUNNER_TEMP/archive.log" 2>&1 \
+            || { grep -E "error:" "$RUNNER_TEMP/archive.log" | sort -u | head -60; tail -30 "$RUNNER_TEMP/archive.log"; exit 1; }
+          app="$RUNNER_TEMP/OneSixty.xcarchive/Products/Applications/OneSixty.app"
+          plutil -p "$app/Info.plist" | grep -E "ShortVersion|BundleVersion|BundleIdentifier|MinimumOS|DTSDK"
+          ls "$app"
+
+      - name: Sign it in the cloud
+        if: env.SIGNING == 'cloud'
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          (umask 077; printf '%s\n' "$ASC_KEY" > "$key")
+          python3 scripts/app_store_connect.py certificates DEVELOPMENT IOS_DEVELOPMENT > "$RUNNER_TEMP/dev-certs-before.txt"
+          python3 scripts/app_store_connect.py certificates DISTRIBUTION IOS_DISTRIBUTION > "$RUNNER_TEMP/dist-certs-before.txt"
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/OneSixty.xcarchive" -exportPath "$RUNNER_TEMP/ipa" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          ipa=$(ls "$RUNNER_TEMP"/ipa/*.ipa | head -n1)
+          echo "IPA=$ipa" >> "$GITHUB_ENV"
+          { echo 'NOTES<<END_OF_NOTES'; cat onesixty/what-to-test.txt; echo; echo 'END_OF_NOTES'; } >> "$GITHUB_ENV"
+          echo "Signed $BUILD_NAME ($BUILD_NUMBER), $(du -h "$ipa" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload to TestFlight
+        if: env.UPLOAD == 'true' && steps.asc.outputs.ready == 'true'
+        uses: apple-actions/upload-testflight-build@155ea93be9ee6d5186c71f660a612f5eddb14510 # v5.6.0
+        with:
+          app-path: ${{ env.IPA }}
+          issuer-id: ${{ vars.APPSTORE_ISSUER_ID }}
+          api-key-id: ${{ vars.APPSTORE_API_KEY_ID }}
+          api-private-key: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+          release-notes: ${{ env.NOTES }}
+
+      # Every build reaches the team's internal TestFlight group by itself, also
+      # after an upload step that failed while waiting on Apple's processing.
+      - name: Make sure the team's TestFlight group gets every build
+        if: always() && env.UPLOAD == 'true' && steps.asc.outputs.ready == 'true'
+        run: python3 scripts/app_store_connect.py ensure-internal-group "$BUNDLE_ID" "$TESTER_GROUP" --testers "$TESTERS"
+
+      - name: Say what happened
+        if: env.UPLOAD == 'true'
+        env:
+          READY: ${{ steps.asc.outputs.ready }}
+        run: |
+          if [[ "$READY" == true ]]; then
+            echo "OneSixty $BUILD_NAME ($BUILD_NUMBER) is in TestFlight, for the '$TESTER_GROUP' group." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Built and signed $BUILD_NAME ($BUILD_NUMBER), not uploaded. Create the app \"$APP_NAME\" for $BUNDLE_ID in App Store Connect, then run this workflow from the Actions tab." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Revoke the development certificate Xcode made for this run
+        if: always() && env.SIGNING == 'cloud'
+        run: |
+          [[ -f "$RUNNER_TEMP/dev-certs-before.txt" ]] || exit 0
+          python3 scripts/app_store_connect.py revoke-new "$RUNNER_TEMP/dev-certs-before.txt" DEVELOPMENT IOS_DEVELOPMENT
+          python3 scripts/app_store_connect.py report-new "$RUNNER_TEMP/dist-certs-before.txt" DISTRIBUTION IOS_DISTRIBUTION
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8

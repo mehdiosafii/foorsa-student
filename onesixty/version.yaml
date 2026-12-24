@@ -1,0 +1,5 @@
+# A change of the first line on main builds and uploads that version to TestFlight (.github/workflows/onesixty-testflight.yml).
+version: 1.0.0+1
+# The Mac that builds it. GitHub has too few Apple-silicon Macs since November 2026: a job waits for hours or gets none. An Intel Mac comes at once and
+# has Xcode 26 (the iOS 26 SDK). xcode-27 has the iOS 27.1 SDK, which fits iPhone Duo's screens better.
+mac: macos-26-intel
