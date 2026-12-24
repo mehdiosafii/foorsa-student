@@ -4,7 +4,7 @@ publish_to: "none"
 
 # The release: raising this line on main builds the app and sends it to
 # TestFlight and Google Play's internal testing (crm/README.md).
-version: 1.0.7+8
+version: 1.0.8+9
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -28,6 +28,7 @@ dependencies:
   url_launcher: ^6.3.1
   path_provider: ^2.1.5
   open_filex: ^4.7.0
+  cupertino_icons: ^2.0.0
 
 # The web view's Android plugin with the student app's Foorsa patches
 # (../third_party/README.md): one copy for both apps.

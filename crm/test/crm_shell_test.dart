@@ -4,9 +4,58 @@ import 'package:foorsa_crm/src/browser_sign_in.dart';
 import 'package:foorsa_crm/src/config.dart';
 import 'package:foorsa_crm/src/crm_shell.dart';
 import 'package:foorsa_crm/src/downloads.dart';
+import 'package:foorsa_crm/src/native_tabs.dart';
 import 'package:foorsa_crm/src/permissions_setup.dart';
 
 void main() {
+  group('the tab bar', () {
+    test('reads what the CRM reports and leaves out the rest', () {
+      final tabs = NativeTab.read([
+        {'key': 'home', 'label': 'Home'},
+        {'key': 'chats', 'label': 'Chats', 'badge': 4},
+        {'key': "x');alert(1", 'label': 'No'},
+        {'key': 'calls', 'label': ' '},
+        'visits',
+      ]);
+      expect(tabs, const [NativeTab('home', 'Home', 0), NativeTab('chats', 'Chats', 4)]);
+      expect(NativeTab.read(null), isEmpty);
+      expect(NativeTab.read([for (var i = 0; i < 9; i++) {'key': 'k$i', 'label': 'Tab'}]), hasLength(5));
+    });
+
+    test('MFC lives in Chats and the CRM in its own view', () {
+      Uri at(String path) => Uri.parse('https://home.foorsa.ma$path');
+      expect(belongsInOtherView(at('/mfc/workspace/~/calls'), inChats: false), isTrue);
+      expect(belongsInOtherView(at('/api/conversation-os/open?to=inbox'), inChats: false), isTrue);
+      expect(belongsInOtherView(at('/mfc/workspace/~/calls'), inChats: true), isFalse);
+      expect(belongsInOtherView(at('/applicants/42'), inChats: true), isTrue);
+      expect(belongsInOtherView(at('/applicants/42'), inChats: false), isFalse);
+      expect(belongsInOtherView(at('/mfc-add-applicant'), inChats: false), isFalse);
+      expect(belongsInOtherView(at('/api/files/1'), inChats: true), isFalse);
+      expect(belongsInOtherView(Uri.parse('https://student.foorsa.ma/'), inChats: true), isFalse);
+    });
+
+    testWidgets('shows the counts, and one tap says which tab', (tester) async {
+      final taps = <String>[];
+      await tester.pumpWidget(MaterialApp(
+        home: Align(
+          alignment: Alignment.bottomCenter,
+          child: NativeTabBar(
+            tabs: const [NativeTab('home', 'Home', 0), NativeTab('chats', 'Chats', 120), NativeTab('more', 'More', 2)],
+            active: 'home',
+            dark: false,
+            onTap: taps.add,
+          ),
+        ),
+      ));
+      expect(find.text('99+'), findsOneWidget);
+      expect(tester.getSize(find.byType(NativeTabBar)).height, nativeTabBarHeight);
+      await tester.tap(find.text('Chats'));
+      await tester.pumpAndSettle();
+      expect(taps, ['chats']);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('cold start and recovery', () {
     test('only the selected platform permissions appear', () {
       expect(PermissionsSetup.items(null), isNot(contains(SetupItem.biometrics)));

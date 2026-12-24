@@ -66,3 +66,12 @@ flutter run --dart-define=FOORSA_CRM_URL=https://home.foorsa.ma
 ```
 
 `tool/make_icons.py` makes every icon from `store/app-icon-1024.png`.
+
+## The tab bar and the two pages (1.0.8)
+
+The app keeps two web views open, the CRM and MFC (Chats), and draws one tab bar over them
+(`lib/src/native_tabs.dart`). The CRM reports the tabs, their counts and which one is open; each page says when a
+sheet, a call or a conversation covers the bar's place, and the bar steps away (`src/lib/nativeTabs.ts` in
+foorsa-reward, `lib/native-tabs.ts` in conversation-os). Until a page has said so, no bar is drawn: an older MFC keeps
+its own bar and its Back to Foorsa button. A tap reaches the page as the `foorsa:native-tab` event. MFC addresses
+always open in Chats and CRM addresses in the CRM (`belongsInOtherView`). Signing out closes Chats.
