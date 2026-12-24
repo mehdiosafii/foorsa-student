@@ -844,8 +844,8 @@ let voice = null;
 function voiceCleaning() {
   if (voice) return voice;
   const test = !app.isPackaged && process.env.FOORSA_TEST_VOICE;
-  const [folder, program, library] = test ? [test, 'foorsa-voice', 'runtime']
-    : IS_MAC ? [path.join(path.dirname(process.execPath), '..', 'Frameworks'), 'foorsa-voice', 'libonnxruntime.1.23.2.dylib']
+  const [folder, program, library] = test ? [test, IS_WIN ? 'foorsa-voice.exe' : 'foorsa-voice', IS_WIN ? 'onnxruntime.dll' : 'runtime']
+    : IS_MAC ? [path.join(path.dirname(process.execPath), '..', 'Frameworks'), 'Foorsa Voice.app/Contents/MacOS/Foorsa Voice', 'libonnxruntime.1.23.2.dylib']
       : [path.join(process.resourcesPath, 'voice'), 'foorsa-voice.exe', 'onnxruntime.dll'];
   voice = new Voice({
     folder: path.join(app.getPath('userData'), 'voice'), program: path.join(folder, program), runtime: path.join(folder, library),
