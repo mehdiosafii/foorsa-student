@@ -49,6 +49,8 @@ jobs:
       number: ${{ steps.read.outputs.number }}
       build: ${{ steps.read.outputs.build }}
       upload: ${{ steps.read.outputs.upload }}
+      mac: ${{ steps.read.outputs.mac }}
+      xcode: ${{ steps.read.outputs.xcode }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -67,6 +69,12 @@ jobs:
             echo "::error file=onesixty/version.yaml::version must look like 1.0.0+1, found '$version'"
             exit 1
           fi
+          mac=$(grep -E '^mac:' onesixty/version.yaml | head -n1 | sed -E 's/^mac:[[:space:]]*//; s/[[:space:]].*$//')
+          case "$mac" in
+            macos-26 | macos-26-intel) xcode=latest-stable ;;
+            xcode-27) xcode='^27.1' ;;
+            *) echo "::error file=onesixty/version.yaml::mac must be macos-26-intel, macos-26 or xcode-27, found '$mac'"; exit 1 ;;
+          esac
           build=true
           upload=false
           if [[ "$EVENT" == workflow_dispatch ]]; then
@@ -87,8 +95,10 @@ jobs:
             echo "number=$number"
             echo "build=$build"
             echo "upload=$upload"
+            echo "mac=$mac"
+            echo "xcode=$xcode"
           } >> "$GITHUB_OUTPUT"
-          echo "### OneSixty $name ($number): build=$build, upload=$upload" >> "$GITHUB_STEP_SUMMARY"
+          echo "### OneSixty $name ($number) on $mac: build=$build, upload=$upload" >> "$GITHUB_STEP_SUMMARY"
 
   # Needs no Mac, so the bundle id is there early: App Store Connect offers it for the app record.
   register:
@@ -116,13 +126,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The iOS the app is built with, and the one before it, which many learners still have.
+          # iOS 26, on a Mac that comes at once.
+          - image: macos-26-intel
+            xcode: latest-stable
+          # iOS 27, when GitHub has a Mac for it.
           - image: xcode-27
             xcode: '^27.1'
-          - image: macos-26
-            xcode: latest-stable
     runs-on: ${{ matrix.image }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: onesixty
@@ -220,8 +231,7 @@ jobs:
   ios:
     needs: [version, register]
     if: needs.version.outputs.build == 'true'
-    # Xcode 27.1 (the iOS 27.1 SDK), as the other apps: iPhone Duo's screens.
-    runs-on: xcode-27
+    runs-on: ${{ needs.version.outputs.mac }}
     timeout-minutes: 60
     env:
       BUILD_NAME: ${{ needs.version.outputs.name }}
@@ -263,7 +273,7 @@ jobs:
 
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
-          xcode-version: '^27.1'
+          xcode-version: ${{ needs.version.outputs.xcode }}
 
       - name: Build
         working-directory: onesixty
