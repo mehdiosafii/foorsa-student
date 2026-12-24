@@ -142,10 +142,17 @@ enum Ear {
     /// Is English on this iPhone?
     var isReady: Bool { get async { await AssetInventory.status(forModules: [module]) == .installed } }
 
-    /// Loads English, once. iOS keeps it for all apps.
-    static func load() async {
-        guard let ear = await find(), let request = try? await AssetInventory.assetInstallationRequest(supporting: [ear.module]) else { return }
-        try? await request.downloadAndInstall()
+    /// Loads English, once. iOS keeps it for all apps, so it is often there already and this takes a moment only. It goes on after the wait.
+    /// True when the iPhone can listen by itself now.
+    func fetch(waiting seconds: Double) async -> Bool {
+        if await isReady { return true }
+        let module = self.module
+        let loading = Task.detached(priority: .userInitiated) {
+            guard let request = try? await AssetInventory.assetInstallationRequest(supporting: [module]) else { return }
+            try? await request.downloadAndInstall()
+        }
+        await within(seconds) { await loading.value }
+        return await isReady
     }
 
     /// Reads the pieces until the end: each part is said again and again until it is right, then the next part begins.
@@ -175,11 +182,8 @@ final class AnalyzerScribe: Scribe, @unchecked Sendable {
     private let converter: AVAudioConverter?
 
     static func make(say: @escaping @MainActor @Sendable (Piece) -> Void) async -> AnalyzerScribe? {
-        guard let ear = await Ear.find() else { return nil }
-        guard await ear.isReady else {
-            Task.detached(priority: .utility) { await Ear.load() }
-            return nil
-        }
+        // What is said meanwhile waits on the tape.
+        guard let ear = await Ear.find(), await ear.fetch(waiting: 2) else { return nil }
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [ear.module]) else { return nil }
         var converter: AVAudioConverter?
         if format != Tape.format {

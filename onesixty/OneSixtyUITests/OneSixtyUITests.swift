@@ -65,6 +65,9 @@ final class Online: AppTest {
         see(text("Real or invented?"))
         rest(0.6)
         picture("check")
+        XCUIDevice.shared.press(.home)
+        rest(2)
+        picture("icon")
     }
 
     func testFrench() { open(language: "fr"); see(app.webViews.firstMatch); see(button("Commencer")); rest(1); picture("today") }

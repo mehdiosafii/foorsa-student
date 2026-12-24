@@ -80,11 +80,8 @@ final class Listener {
     }
 
     private static func askWords() async {
-        if #available(iOS 26.0, *), let ear = await Ear.find() {
-            if await ear.isReady { return }
-            // English is not on this iPhone yet. It loads now; until it is here the older service helps out, and that one needs a yes.
-            Task.detached(priority: .utility) { await Ear.load() }
-        }
+        // If English is not on this iPhone yet, it loads now. Until it is here the older service helps out, and that one needs a yes.
+        if #available(iOS 26.0, *), let ear = await Ear.find(), await ear.fetch(waiting: 2) { return }
         if SFSpeechRecognizer.authorizationStatus() == .notDetermined { await askRecognizer() }
     }
 
