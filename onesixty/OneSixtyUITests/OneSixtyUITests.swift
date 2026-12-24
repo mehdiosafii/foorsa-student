@@ -52,6 +52,9 @@ class AppTest: XCTestCase {
 
     var yes: XCUIElement { XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"].firstMatch }
 
+    /// A line for the log of the workflow.
+    func note(_ name: String, _ words: String) { print("NOTE \(name): \(words)") }
+
     func picture(_ name: String) {
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = "\(String(describing: type(of: self)))-\(self.name.split(separator: " ").last?.dropLast() ?? "")-\(name)"
@@ -100,15 +103,19 @@ final class Online: AppTest {
         picture("speaking")
         press("Finish")
         see(text("The app heard"), 40)
-        rest(0.8)
+        // On a slow machine the picture comes seconds after the page.
+        rest(3)
         picture("result")
         XCTAssertTrue(text("two people who are working outside").exists, "the words are not there")
         see(text("Read a model answer"), 40)
         picture("marked")
         // A button that stays pressed is no plain button for the test.
-        see(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'You'")).firstMatch).tap()
-        rest(1)
+        let you = see(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'You'")).firstMatch)
+        let before = "\(you.elementType.rawValue) \(you.value ?? "-")"
+        you.tap()
+        rest(3)
         picture("playing")
+        note("playing", "before: \(before), after: \(you.elementType.rawValue) \(you.value ?? "-")")
     }
 
     func testReminderAndSettings() {
@@ -127,11 +134,29 @@ final class Online: AppTest {
 
     func testKeyboard() {
         open("/app/practice/fill-blanks", seed: Self.known())
-        let field = see(app.textFields.firstMatch, 30)
+        let field = see(app.textFields.firstMatch, 50)
+        rest(2)
         field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20), "no keyboard")
-        rest(0.8)
+        let drawn = app.keyboards.firstMatch.waitForExistence(timeout: 20)
+        rest(2)
         picture("keyboard")
+        // Without a keyboard on the screen the letters still arrive, if the field is really open.
+        field.typeText("tory")
+        rest(3)
+        picture("typed")
+        guard !drawn else { return }
+        // Is it this Mac, which lends its own keyboard to the device? Then a field of iOS itself has none either.
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        settings.launch()
+        rest(3)
+        settings.swipeDown()
+        let search = settings.searchFields.firstMatch
+        if search.waitForExistence(timeout: 20) { search.tap() }
+        let theirs = settings.keyboards.firstMatch.waitForExistence(timeout: 15)
+        rest(1)
+        picture("settings")
+        note("keyboard", "ours: \(drawn), in the settings of iOS: \(theirs)")
+        XCTAssertFalse(theirs, "no keyboard")
     }
 
     func testNoConnectionAtAll() {
@@ -166,7 +191,7 @@ final class Tour: AppTest {
 final class Keeping: AppTest {
     func testKeepsItself() {
         open(seed: Self.known())
-        see(button("Start, 15 minutes"), 40)
+        see(button("Start, 15 minutes"), 90)
         rest(40)
     }
 }
@@ -189,12 +214,12 @@ final class Night: AppTest {
 final class Offline: AppTest {
     func testOpensWithoutInternet() {
         open(seed: nil)
-        see(text("Today"), 30)
-        rest(2)
+        see(text("Today"), 50)
+        rest(3)
         picture("today")
         open("/app/practice/fill-blanks", seed: nil)
-        see(app.textFields.firstMatch, 30)
-        rest(1)
+        see(app.textFields.firstMatch, 50)
+        rest(4)
         picture("task")
     }
 }

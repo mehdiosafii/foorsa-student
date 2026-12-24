@@ -89,7 +89,11 @@ final class WebController: UIViewController {
         restoring = true
         prepareScripts()
         page.load(URLRequest(url: Site.start, timeoutInterval: 25))
-        // A page without a voice is still better than a cover that never goes away.
+        beginPatience()
+    }
+
+    /// A page without a voice is still better than a cover that never goes away.
+    private func beginPatience() {
         patience?.cancel()
         patience = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 9_000_000_000)
@@ -236,6 +240,7 @@ extension WebController: WKNavigationDelegate, WKUIDelegate {
         restoring = true
         prepareScripts()
         webView.reload()
+        beginPatience()
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { bridge.pageIsGone() }
