@@ -8,6 +8,9 @@
 /// it: the app's bar then steps away.
 library;
 
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 
@@ -76,36 +79,112 @@ bool isChatsPage(Uri uri) =>
   _ => (CupertinoIcons.doc_text, CupertinoIcons.doc_text_fill),
 };
 
-/// The height of the bar above the home indicator: the pages' own bars'.
-const nativeTabBarHeight = 52.0;
+/// The Foorsa Student app's floating dock: the pages' own bars have the same
+/// size and place (StaffMobileNavigation.css, MFC's phone.css).
+const nativeTabBarHeight = 72.0;
+const _inset = 6.0;
+const _ease = Cubic(.32, .72, 0, 1);
 
 class NativeTabBar extends StatelessWidget {
-  const NativeTabBar({super.key, required this.tabs, required this.active, required this.dark, required this.onTap});
+  const NativeTabBar({
+    super.key,
+    required this.tabs,
+    required this.active,
+    required this.dark,
+    required this.onTap,
+    this.compact = false,
+  });
 
   final List<NativeTab> tabs;
   final String active;
   final bool dark;
+
+  /// A page is being read downwards: the dock steps back until it is not.
+  final bool compact;
   final ValueChanged<String> onTap;
 
   @override
   Widget build(BuildContext context) {
-    final bottom = MediaQuery.viewPaddingOf(context).bottom;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: dark ? const Color(0xFF111A24) : const Color(0xFFF8F9FB),
-        border: Border(top: BorderSide(color: dark ? const Color(0xFF26323F) : const Color(0xFFD5DBE3), width: .5)),
-      ),
-      child: SizedBox(
-        height: nativeTabBarHeight + bottom,
-        child: Padding(
-          padding: EdgeInsets.only(bottom: bottom),
-          // Never larger than the bar can hold, whatever the phone's text size.
-          child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.15,
-            child: Row(children: [
-              for (final tab in tabs)
-                Expanded(child: _TabButton(key: ValueKey(tab.key), tab: tab, active: tab.key == active, dark: dark, onTap: onTap)),
-            ]),
+    final still = MediaQuery.disableAnimationsOf(context);
+    final at = tabs.indexWhere((tab) => tab.key == active);
+    final radius = BorderRadius.circular(nativeTabBarHeight / 2);
+    Duration time(int ms) => still ? Duration.zero : Duration(milliseconds: ms);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(14, 0, 14, math.max(12, MediaQuery.viewPaddingOf(context).bottom)),
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: AnimatedScale(
+            scale: compact ? .8 : 1,
+            alignment: Alignment.bottomCenter,
+            duration: time(360),
+            curve: _ease,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                boxShadow: const [
+                  BoxShadow(color: Color(0x0F111C2C), blurRadius: 2, offset: Offset(0, 1)),
+                  BoxShadow(color: Color(0x4D111C2C), blurRadius: 24, spreadRadius: -10, offset: Offset(0, 8)),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: radius,
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: radius,
+                      color: dark ? const Color(0xD9232D3B) : const Color(0xD9FFFFFF),
+                      border: Border.all(color: dark ? const Color(0x1FEBF2FA) : const Color(0x17111C2C), width: .5),
+                    ),
+                    child: SizedBox(
+                      height: nativeTabBarHeight,
+                      child: Padding(
+                        padding: const EdgeInsets.all(_inset),
+                        // Never larger than the dock can hold, whatever the phone's text size.
+                        child: MediaQuery.withClampedTextScaling(
+                          maxScaleFactor: 1.15,
+                          child: Stack(children: [
+                            // The lit place glides to the tab chosen.
+                            AnimatedAlign(
+                              duration: time(420),
+                              curve: _ease,
+                              alignment: Alignment(tabs.length < 2 ? 0 : math.max(0, at) / (tabs.length - 1) * 2 - 1, 0),
+                              child: FractionallySizedBox(
+                                widthFactor: 1 / math.max(1, tabs.length),
+                                heightFactor: 1,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(30),
+                                    color: at < 0
+                                        ? const Color(0x00000000)
+                                        : (dark ? const Color(0x1FFFFFFF) : const Color(0x12111C2C)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                              for (final tab in tabs)
+                                Expanded(
+                                  child: _TabButton(
+                                    key: ValueKey(tab.key),
+                                    tab: tab,
+                                    active: tab.key == active,
+                                    dark: dark,
+                                    compact: compact,
+                                    onTap: onTap,
+                                  ),
+                                ),
+                            ]),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -114,11 +193,12 @@ class NativeTabBar extends StatelessWidget {
 }
 
 class _TabButton extends StatefulWidget {
-  const _TabButton({super.key, required this.tab, required this.active, required this.dark, required this.onTap});
+  const _TabButton({super.key, required this.tab, required this.active, required this.dark, required this.compact, required this.onTap});
 
   final NativeTab tab;
   final bool active;
   final bool dark;
+  final bool compact;
   final ValueChanged<String> onTap;
 
   @override
@@ -136,8 +216,8 @@ class _TabButtonState extends State<_TabButton> {
   Widget build(BuildContext context) {
     final tab = widget.tab, active = widget.active;
     final color = active
-        ? (widget.dark ? const Color(0xFF9FC6EE) : const Color(0xFF1F4F80))
-        : (widget.dark ? const Color(0xFF93A3B3) : const Color(0xFF66727F));
+        ? (widget.dark ? const Color(0xFFF4F6F9) : const Color(0xFF111C2C))
+        : (widget.dark ? const Color(0xFFB3BDCB) : const Color(0xFF5B6878));
     final (outline, filled) = _iconsFor(tab.key);
     final still = MediaQuery.disableAnimationsOf(context);
     return Semantics(
@@ -156,11 +236,15 @@ class _TabButtonState extends State<_TabButton> {
           widget.onTap(tab.key);
         },
         child: AnimatedScale(
-          scale: _pressed && !still ? .88 : 1,
+          scale: _pressed && !still ? .92 : 1,
           duration: Duration(milliseconds: _pressed ? 80 : 260),
           curve: _pressed ? Curves.easeOut : Curves.easeOutBack,
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Stack(clipBehavior: Clip.none, children: [
+            AnimatedSlide(
+              offset: Offset(0, widget.compact ? .36 : 0),
+              duration: Duration(milliseconds: still ? 0 : 360),
+              curve: _ease,
+              child: Stack(clipBehavior: Clip.none, children: [
               Icon(active ? filled : outline, size: 25, color: color),
               if (tab.badge > 0)
                 Positioned(
@@ -176,12 +260,17 @@ class _TabButtonState extends State<_TabButton> {
                         style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 11, height: 1, fontWeight: FontWeight.w700)),
                   ),
                 ),
-            ]),
-            const SizedBox(height: 2),
-            Text(tab.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: color, fontSize: 10.5, height: 1.2, fontWeight: active ? FontWeight.w600 : FontWeight.w500)),
+              ]),
+            ),
+            const SizedBox(height: 4),
+            AnimatedOpacity(
+              opacity: widget.compact ? 0 : 1,
+              duration: Duration(milliseconds: still ? 0 : 160),
+              child: Text(tab.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: color, fontSize: 11, height: 1.2, fontWeight: FontWeight.w500)),
+            ),
           ]),
         ),
       ),

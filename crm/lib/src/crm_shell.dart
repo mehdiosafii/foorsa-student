@@ -159,6 +159,7 @@ class _CrmShellState extends State<CrmShell> {
   Timer? _warm;
   bool _inChats = false;
   bool _crmBar = false, _chatsBar = false;
+  bool _crmCompact = false, _chatsCompact = false;
   Color _crmChrome = Colors.white, _chatsChrome = Colors.white;
 
   Color get _chrome => _inChats ? _chatsChrome : _crmChrome;
@@ -222,6 +223,9 @@ class _CrmShellState extends State<CrmShell> {
     } else if (_chats.currentState?.onChatsPage == false) {
       // Signed out, or a page that did not open: in again.
       _chats.currentState?.open(chatsAddress);
+    } else if (!_inChats) {
+      // Chats is the list, whatever was open in it when it was left.
+      _chats.currentState?.tabTapped('list');
     }
     _show(chats: true);
   }
@@ -276,6 +280,14 @@ class _CrmShellState extends State<CrmShell> {
         return const {'ok': true};
       case 'tabBar':
         _setBar(fromChats, message['visible'] == true);
+        return const {'ok': true};
+      case 'tabBarCompact':
+        final compact = message['compact'] == true;
+        if (mounted) setState(() => fromChats ? _chatsCompact = compact : _crmCompact = compact);
+        return const {'ok': true};
+      case 'leaveChats':
+        // MFC's back button: the tab the person came from.
+        if (fromChats) _show(chats: false);
         return const {'ok': true};
       case 'badge':
         final count = message['count'];
@@ -374,6 +386,7 @@ class _CrmShellState extends State<CrmShell> {
                     ],
                     active: _inChats ? 'chats' : _crmTab,
                     dark: _chrome.computeLuminance() < 0.5,
+                    compact: _inChats ? _chatsCompact : _crmCompact,
                     onTap: _tapped,
                   ),
                 ),

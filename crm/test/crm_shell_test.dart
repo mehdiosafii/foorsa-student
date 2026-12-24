@@ -48,7 +48,7 @@ void main() {
         ),
       ));
       expect(find.text('99+'), findsOneWidget);
-      expect(tester.getSize(find.byType(NativeTabBar)).height, nativeTabBarHeight);
+      expect(tester.getSize(find.byType(NativeTabBar)).height, nativeTabBarHeight + 12);
       await tester.tap(find.text('Chats'));
       await tester.pumpAndSettle();
       expect(taps, ['chats']);
