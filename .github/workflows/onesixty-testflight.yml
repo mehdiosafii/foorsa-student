@@ -127,10 +127,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Only when GitHub has an Apple-silicon Mac for it; a job that gets none ends as cancelled. An Intel Mac comes at once and needs over an hour.
+          # iOS 26, on an Intel Mac: comes at once, needs forty minutes.
+          - { image: macos-26-intel, xcode: latest-stable, device: iPhone }
+          # iOS 27, when GitHub has an Apple-silicon Mac for it. A job that gets none ends as cancelled.
           - { image: xcode-27, xcode: '^27.1', device: iPhone }
           - { image: xcode-27, xcode: '^27.1', device: iPad }
-          - { image: macos-26, xcode: latest-stable, device: iPhone }
     runs-on: ${{ matrix.image }}
     timeout-minutes: 90
     env:
@@ -185,8 +186,10 @@ jobs:
         timeout-minutes: 8
         continue-on-error: true
         run: |
+          # A Mac that thinks it has a keyboard shows none on the screen.
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           xcrun simctl boot "$ID"
-          xcrun simctl bootstatus "$ID"
+          xcrun simctl bootstatus "$ID" | tail -3
 
       - name: The app, by day
         run: bash "$RUNNER_TEMP/try.sh" day Online
