@@ -11,6 +11,8 @@
 /// - Notifications open the page they are about (push.dart).
 /// - The status bar takes the colour the CRM reports (FoorsaShellTheme): the
 ///   colour at the top of the page on screen.
+/// - The CRM and MFC stay open side by side under the phone's own tab bar
+///   (native_tabs.dart), once the CRM has said which tabs there are.
 /// - The first launch asks for every permission up front (permissions_setup.dart).
 library;
 
@@ -30,6 +32,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'browser_sign_in.dart';
 import 'config.dart';
 import 'downloads.dart';
+import 'native_tabs.dart';
 import 'permissions_setup.dart';
 import 'push.dart';
 
@@ -98,16 +101,39 @@ Set<Factory<OneSequenceGestureRecognizer>> get _webGestures => {
 bool crmLoadFailed({required bool ios, required int? code, required String description}) =>
     ios ? code != -999 && code != 102 && code != 204 : !description.contains('ERR_ABORTED');
 
+/// The colour at the top of the page: the first solid one under that point.
+const topColourScript = '''
+(() => {
+  for (let e = document.elementFromPoint(innerWidth / 2, 2); e; e = e.parentElement) {
+    const c = getComputedStyle(e).backgroundColor;
+    if (c && !/^rgba\\(.*, *0(\\.[0-8]\\d*)?\\)\$/.test(c) && c !== 'transparent') return c;
+  }
+  return null;
+})()''';
+
 /// Only restore a staff page. Never replay a callback, a one-time sign-in
 /// code, a POST result, or a token from the address after a renderer dies.
 Uri? recoverableCrmPage(Uri? url) {
   final base = Uri.parse(CrmConfig.baseUrl);
   if (url == null || url.scheme != base.scheme || url.host != base.host ||
-      url.port != base.port || url.userInfo.isNotEmpty) return null;
+      url.port != base.port || url.userInfo.isNotEmpty) {
+    return null;
+  }
   final first = url.pathSegments.isEmpty ? '' : url.pathSegments.first;
   if (const {'api', 'auth', 'native-sign-in', 'contract', 'authorization', 'onboarding', 'intake', 'application-form'}.contains(first)) return null;
   return base.replace(path: url.path);
 }
+
+/// Whether an address belongs in the other view: MFC's pages in Chats, the
+/// CRM's own in the CRM. Files, and anything on another address, stay.
+bool belongsInOtherView(Uri uri, {required bool inChats}) {
+  if (!CrmConfig.isCrm(uri)) return false;
+  if (isChatsPage(uri)) return !inChats;
+  return inChats && !uri.path.startsWith('/api/');
+}
+
+/// The way into MFC with the CRM's session: straight in, nothing in between.
+final Uri chatsAddress = Uri.parse(CrmConfig.baseUrl).resolve('/api/conversation-os/open?to=inbox');
 
 class CrmShell extends StatefulWidget {
   const CrmShell({super.key, this.initialRoute});
@@ -119,31 +145,29 @@ class CrmShell extends StatefulWidget {
   State<CrmShell> createState() => _CrmShellState();
 }
 
-class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
-  InAppWebViewController? _controller;
-  // White while the logo shows; then the colour the CRM reports for its page.
-  Color _chrome = Colors.white;
-  bool _firstLoadDone = false;
-  bool _offline = false;
-  int _generation = 0;
-  bool _failedLoad = false;
-  Uri? _pendingRoute;
-  Uri? _lastPage;
-  final _restarts = <DateTime>[];
-  bool _recoveryPaused = false;
+/// Two live pages, the CRM and MFC, under one tab bar, as a phone app keeps
+/// its tabs: going to Chats and back finds each where it was left.
+class _CrmShellState extends State<CrmShell> {
+  final _crm = GlobalKey<_WebPaneState>();
+  var _chats = GlobalKey<_WebPaneState>();
   PackageInfo? _package;
-  Timer? _loaderLimit;
-  bool _signingIn = false;
+  List<NativeTab> _tabs = const [];
+  String _crmTab = 'home';
+  int? _chatsBadge;
+  // Chats is made on the first tap, or quietly once the CRM has settled.
+  Uri? _chatsStart;
+  Timer? _warm;
+  bool _inChats = false;
+  bool _crmBar = false, _chatsBar = false;
+  bool _crmCompact = false, _chatsCompact = false;
+  Color _crmChrome = Colors.white, _chatsChrome = Colors.white;
 
-  String get _userAgent => '${CrmConfig.userAgentProduct}/${_package?.version ?? ''}';
-
-  Uri get _startAddress =>
-      (widget.initialRoute != null ? crmAddressFor(widget.initialRoute!) : null) ?? Uri.parse(CrmConfig.baseUrl);
+  Color get _chrome => _inChats ? _chatsChrome : _crmChrome;
+  bool get _hasChats => _tabs.any((tab) => tab.key == 'chats');
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     PackageInfo.fromPlatform().then((p) {
       if (mounted) setState(() => _package = p);
     }).catchError((_) {});
@@ -151,19 +175,15 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
     unawaited(CrmPush.instance.start().then((route) {
       if (mounted && route != null) _openRoute(route);
     }));
-    _watchStartup();
     _applyStatusBar();
     WidgetsBinding.instance.addPostFrameCallback((_) => _askPermissionsOnce());
   }
 
-  void _watchStartup() {
-    _loaderLimit?.cancel();
-    _loaderLimit = Timer(const Duration(seconds: 15), () {
-      // A hung first navigation used to leave a blank web view with no way out.
-      if (!mounted || _firstLoadDone) return;
-      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
-      setState(() => _offline = true);
-    });
+  @override
+  void dispose() {
+    _warm?.cancel();
+    CrmPush.instance.onOpen = null;
+    super.dispose();
   }
 
   /// The first launch asks for everything the app needs (permissions_setup.dart).
@@ -179,23 +199,119 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
     _applyStatusBar();
   }
 
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _loaderLimit?.cancel();
-    CrmPush.instance.onOpen = null;
-    super.dispose();
-  }
-
   void _openRoute(String route) {
     final target = crmAddressFor(route);
-    final c = _controller;
-    if (target == null || !mounted) return;
-    if (c == null) {
-      _pendingRoute = target;
+    if (target != null && mounted) _open(target);
+  }
+
+  /// Opens a Foorsa address in the view it belongs to, and shows that view.
+  void _open(Uri target) {
+    if (_hasChats && isChatsPage(target)) {
+      _openChats(target);
       return;
     }
-    c.loadUrl(urlRequest: URLRequest(url: WebUri(target.toString())));
+    _show(chats: false);
+    _crm.currentState?.open(target);
+  }
+
+  void _openChats([Uri? target]) {
+    _warm?.cancel();
+    if (_chatsStart == null) {
+      setState(() => _chatsStart = target ?? chatsAddress);
+    } else if (target != null) {
+      _chats.currentState?.open(target);
+    } else if (_chats.currentState?.onChatsPage == false) {
+      // Signed out, or a page that did not open: in again.
+      _chats.currentState?.open(chatsAddress);
+    } else if (!_inChats) {
+      // Chats is the list, whatever was open in it when it was left.
+      _chats.currentState?.tabTapped('list');
+    }
+    _show(chats: true);
+  }
+
+  void _show({required bool chats}) {
+    if (_inChats == chats || !mounted) return;
+    // The page being left must not keep the keyboard up.
+    (chats ? _crm : _chats).currentState?.leave();
+    setState(() => _inChats = chats);
+    _applyStatusBar();
+  }
+
+  void _tapped(String key) {
+    if (key == 'chats') {
+      if (_inChats && _chats.currentState?.onChatsPage != false) {
+        _chats.currentState?.tabTapped(key);
+      } else {
+        _openChats();
+      }
+      return;
+    }
+    if (key != 'more') setState(() => _crmTab = key);
+    _show(chats: false);
+    _crm.currentState?.tabTapped(key);
+  }
+
+  void _setTabs(List<NativeTab> tabs, String active) {
+    setState(() {
+      _tabs = tabs;
+      _crmTab = active;
+      if (!_hasChats) {
+        // Signed out, or no MFC for this person: nobody's chats stay open.
+        _chatsStart = null;
+        _chatsBadge = null;
+        _chatsBar = _inChats = false;
+        _chats = GlobalKey<_WebPaneState>();
+      }
+    });
+    _applyStatusBar();
+    if (_hasChats && _chatsStart == null && !(_warm?.isActive ?? false)) {
+      _warm = Timer(const Duration(seconds: 6), () {
+        if (mounted && _hasChats && _chatsStart == null) setState(() => _chatsStart = chatsAddress);
+      });
+    }
+  }
+
+  /// What a page says about the tab bar. Null for anything else.
+  Object? _aboutTabs(bool fromChats, Map<String, dynamic> message) {
+    switch (message['action']) {
+      case 'tabs':
+        if (!fromChats) _setTabs(NativeTab.read(message['tabs']), message['active']?.toString() ?? 'home');
+        return const {'ok': true};
+      case 'tabBar':
+        _setBar(fromChats, message['visible'] == true);
+        return const {'ok': true};
+      case 'tabBarCompact':
+        final compact = message['compact'] == true;
+        if (mounted) setState(() => fromChats ? _chatsCompact = compact : _crmCompact = compact);
+        return const {'ok': true};
+      case 'leaveChats':
+        // MFC's back button: the tab the person came from.
+        if (fromChats) _show(chats: false);
+        return const {'ok': true};
+      case 'badge':
+        final count = message['count'];
+        if (fromChats && message['tab'] == 'chats' && count is num) setState(() => _chatsBadge = count.toInt());
+        return const {'ok': true};
+      case 'openChats':
+        final path = message['path'];
+        final target = path is String ? crmAddressFor(path) : null;
+        if (!_hasChats) return const {'ok': false};
+        _openChats(target != null && isChatsPage(target) ? target : null);
+        return const {'ok': true};
+    }
+    return null;
+  }
+
+  void _setBar(bool chats, bool visible) {
+    if (!mounted || (chats ? _chatsBar : _crmBar) == visible) return;
+    setState(() => chats ? _chatsBar = visible : _crmBar = visible);
+  }
+
+  void _setChrome(bool chats, Color color) {
+    if (!mounted || (chats ? _chatsChrome : _crmChrome) == color) return;
+    setState(() => chats ? _chatsChrome = color : _crmChrome = color);
+    _applyStatusBar();
   }
 
   void _applyStatusBar() {
@@ -209,11 +325,194 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
     ));
   }
 
+  Future<void> _back() async {
+    final went = await (_inChats ? _chats : _crm).currentState?.back() ?? false;
+    if (went || !mounted) return;
+    if (_inChats) {
+      _show(chats: false);
+    } else {
+      await SystemNavigator.pop();
+    }
+  }
+
+  Widget _pane(bool chats, Uri start) => _WebPane(
+    key: chats ? _chats : _crm,
+    start: start,
+    chats: chats,
+    package: _package,
+    hasOtherView: () => _hasChats,
+    onChrome: (color) => _setChrome(chats, color),
+    // Chats made ready out of sight never moves the page being read.
+    onOther: (uri) {
+      if (!chats || _inChats) _open(uri);
+    },
+    onAboutTabs: (message) => _aboutTabs(chats, message),
+    onReload: () => _setBar(chats, false),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final launch = widget.initialRoute != null ? crmAddressFor(widget.initialRoute!) : null;
+    final crm = _pane(false, launch ?? Uri.parse(CrmConfig.baseUrl));
+    final chats = _chatsStart == null ? null : _pane(true, _chatsStart!);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final bar = _tabs.isNotEmpty && !keyboard && (_inChats ? _chatsBar : _crmBar);
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_back());
+      },
+      child: Scaffold(
+        backgroundColor: _chrome,
+        body: Stack(
+          children: [
+            // Both stay on screen, one under the other: a call or a page goes
+            // on running while the other is looked at.
+            if (_inChats) crm,
+            if (chats != null) chats,
+            if (!_inChats) crm,
+            if (_tabs.isNotEmpty)
+              Positioned(
+                key: const ValueKey('tabs'),
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: Offstage(
+                  offstage: !bar,
+                  child: NativeTabBar(
+                    tabs: [
+                      for (final tab in _tabs)
+                        tab.key == 'chats' && _chatsBadge != null ? NativeTab(tab.key, tab.label, _chatsBadge!) : tab,
+                    ],
+                    active: _inChats ? 'chats' : _crmTab,
+                    dark: _chrome.computeLuminance() < 0.5,
+                    compact: _inChats ? _chatsCompact : _crmCompact,
+                    onTap: _tapped,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One of the app's two pages: a web view, and what keeps it alive.
+class _WebPane extends StatefulWidget {
+  const _WebPane({
+    super.key,
+    required this.start,
+    required this.chats,
+    required this.package,
+    required this.hasOtherView,
+    required this.onChrome,
+    required this.onOther,
+    required this.onAboutTabs,
+    required this.onReload,
+  });
+
+  final Uri start;
+  final bool chats;
+  final PackageInfo? package;
+  final bool Function() hasOtherView;
+  final ValueChanged<Color> onChrome;
+  final ValueChanged<Uri> onOther;
+  final Object? Function(Map<String, dynamic> message) onAboutTabs;
+  final VoidCallback onReload;
+
+  @override
+  State<_WebPane> createState() => _WebPaneState();
+}
+
+class _WebPaneState extends State<_WebPane> with WidgetsBindingObserver {
+  InAppWebViewController? _controller;
+  bool _firstLoadDone = false;
+  bool _offline = false;
+  int _generation = 0;
+  bool _failedLoad = false;
+  Uri? _pendingRoute;
+  Uri? _lastPage;
+  final _restarts = <DateTime>[];
+  bool _recoveryPaused = false;
+  Timer? _loaderLimit;
+  bool _signingIn = false;
+
+  PackageInfo? get _package => widget.package;
+  String get _userAgent => '${CrmConfig.userAgentProduct}/${_package?.version ?? ''}';
+
+  /// Null before the first page: it is on its way. A page that is neither
+  /// (the sign-in link that failed) counts as not being in Chats.
+  bool? get onChatsPage {
+    final page = _lastPage;
+    return page != null ? isChatsPage(page) : _firstLoadDone ? false : null;
+  }
+
+  Uri get _home => widget.chats ? chatsAddress : Uri.parse(CrmConfig.baseUrl);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _watchStartup();
+  }
+
+  void _watchStartup() {
+    _loaderLimit?.cancel();
+    _loaderLimit = Timer(const Duration(seconds: 15), () {
+      // A hung first navigation used to leave a blank web view with no way out.
+      if (!mounted || _firstLoadDone) return;
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+      setState(() => _offline = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _loaderLimit?.cancel();
+    super.dispose();
+  }
+
+  void open(Uri target) {
+    if (!mounted) return;
+    final c = _controller;
+    if (c == null) {
+      _pendingRoute = target;
+      return;
+    }
+    c.loadUrl(urlRequest: URLRequest(url: WebUri(target.toString())));
+  }
+
+  /// The page answers the tab bar (NATIVE_TAB_EVENT in both web apps).
+  void tabTapped(String key) => _run("window.dispatchEvent(new CustomEvent('foorsa:native-tab', { detail: '$key' }))");
+
+  void leave() => _run('document.activeElement && document.activeElement.blur && document.activeElement.blur()');
+
+  void _run(String source) {
+    unawaited(_controller?.evaluateJavascript(source: source).catchError((_) => null) ?? Future<void>.value());
+  }
+
+  Future<bool> back() async {
+    final c = _controller;
+    if (c == null || !await c.canGoBack()) return false;
+    await c.goBack();
+    return true;
+  }
+
   void _setChrome(Object? css) {
     final color = css == null ? null : parseCssColor(css.toString());
-    if (color == null || color == _chrome || !mounted) return;
-    setState(() => _chrome = color);
-    _applyStatusBar();
+    if (color != null && mounted) widget.onChrome(color);
+  }
+
+  /// MFC does not report its colour as the CRM does: it is read off the top
+  /// of the page once a screen has settled.
+  void _readChrome() {
+    if (!widget.chats) return;
+    Future<void>.delayed(const Duration(milliseconds: 350), () async {
+      final css = await _controller?.evaluateJavascript(source: topColourScript).catchError((_) => null);
+      _setChrome(css);
+    });
   }
 
   void _say(String text) {
@@ -244,8 +543,11 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
           'app': 'crm',
           'version': _package?.version,
           'build': _package?.buildNumber,
-          'features': ['signInInBrowser', 'saveFile', 'print', 'openExternal'],
+          'features': ['signInInBrowser', 'saveFile', 'print', 'openExternal', 'haptics', 'nativeTabs'],
         };
+      case 'haptic':
+        unawaited(playHaptic(message['kind']));
+        return {'ok': true};
       case 'getPushToken':
         return {'token': await CrmPush.instance.token()};
       case 'signInInBrowser':
@@ -287,7 +589,9 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
         await _openExternally(uri);
         return {'ok': true};
     }
-    return {'error': 'unknown action'};
+    if (!mounted) return {'ok': false};
+    if (message['action'] == 'tabBar') _readChrome();
+    return widget.onAboutTabs(message) ?? {'error': 'unknown action'};
   }
 
   Future<void> _download(DownloadStartRequest request) async {
@@ -345,6 +649,7 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
     switch (routeFor(uri)) {
       case LinkRoute.stay:
         if (!mounted) return false;
+        if (_goesElsewhere(uri)) return false;
         unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
           fullscreenDialog: true,
           builder: (_) => _WindowPage(windowId: action.windowId, url: uri, userAgent: CrmConfig.userAgentProduct),
@@ -367,13 +672,20 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
     }
     switch (routeFor(uri)) {
       case LinkRoute.stay:
-        return NavigationActionPolicy.ALLOW;
+        return _goesElsewhere(uri) ? NavigationActionPolicy.CANCEL : NavigationActionPolicy.ALLOW;
       case LinkRoute.external:
         await _openExternally(uri);
         return NavigationActionPolicy.CANCEL;
       case LinkRoute.block:
         return NavigationActionPolicy.CANCEL;
     }
+  }
+
+  /// A page of the other view, handed to it.
+  bool _goesElsewhere(Uri uri) {
+    if (!widget.hasOtherView() || !belongsInOtherView(uri, inChats: widget.chats)) return false;
+    widget.onOther(uri);
+    return true;
   }
 
   void _loaded(InAppWebViewController controller) {
@@ -426,19 +738,10 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
     try {
       final current = await c.getUrl();
       if (!mounted || c != _controller) return;
-      final target = recoverableCrmPage(current) ?? _lastPage ?? Uri.parse(CrmConfig.baseUrl);
+      final target = recoverableCrmPage(current) ?? _lastPage ?? _home;
       await c.loadUrl(urlRequest: URLRequest(url: WebUri(target.toString())));
     } catch (_) {
       if (mounted && c == _controller) setState(() => _offline = true);
-    }
-  }
-
-  Future<void> _back() async {
-    final c = _controller;
-    if (c != null && await c.canGoBack()) {
-      await c.goBack();
-    } else {
-      await SystemNavigator.pop();
     }
   }
 
@@ -457,16 +760,10 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final generation = _generation;
-    final initial = generation == 0 ? _startAddress : _lastPage ?? Uri.parse(CrmConfig.baseUrl);
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) unawaited(_back());
-      },
-      child: Scaffold(
-        backgroundColor: _chrome,
-        body: Stack(
-          children: [
+    final initial = generation == 0 ? widget.start : _lastPage ?? _home;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
             SafeArea(
               // The CRM pads its own bottom (env(safe-area-inset-bottom)).
               bottom: false,
@@ -475,6 +772,11 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
                 gestureRecognizers: _webGestures,
                 initialUrlRequest: URLRequest(url: WebUri(initial.toString())),
                 initialUserScripts: UnmodifiableListView<UserScript>([
+                  UserScript(
+                    source: nativeTabsScript,
+                    injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                    forMainFrameOnly: true,
+                  ),
                   UserScript(
                     source: downloadBridgeScript,
                     injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
@@ -527,7 +829,10 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
                   }
                 },
                 onLoadStart: (controller, url) {
-                  if (controller == _controller) _failedLoad = false;
+                  if (controller != _controller) return;
+                  _failedLoad = false;
+                  // A new page says again whether there is a bar.
+                  widget.onReload();
                 },
                 onUpdateVisitedHistory: (controller, url, isReload) {
                   if (controller == _controller && !_failedLoad) _lastPage = recoverableCrmPage(url);
@@ -535,11 +840,14 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
                 onLoadStop: (controller, url) {
                   if (controller == _controller && !_failedLoad) _lastPage = recoverableCrmPage(url);
                   _loaded(controller);
+                  _readChrome();
                 },
                 onReceivedError: (controller, request, error) {
                   if (!mounted || controller != _controller || request.isForMainFrame != true) return;
                   if (error.type == WebResourceErrorType.CANCELLED ||
-                      !crmLoadFailed(ios: Platform.isIOS, code: error.type.toNativeValue(), description: error.description)) return;
+                      !crmLoadFailed(ios: Platform.isIOS, code: error.type.toNativeValue(), description: error.description)) {
+                    return;
+                  }
                   _loaderLimit?.cancel();
                   _failedLoad = true;
                   setState(() {
@@ -557,11 +865,9 @@ class _CrmShellState extends State<CrmShell> with WidgetsBindingObserver {
                 onRenderProcessGone: (controller, detail) => _rendererGone(controller),
               ),
             ),
-            if (!_firstLoadDone && !_offline) const _LoadingScreen(),
-            if (_offline) _OfflineScreen(onRetry: _retry),
-          ],
-        ),
-      ),
+        if (!_firstLoadDone && !_offline) const _LoadingScreen(),
+        if (_offline) _OfflineScreen(onRetry: _retry),
+      ],
     );
   }
 }

@@ -19,6 +19,7 @@ read -r path branch event attempt sha < <(gh api "repos/$repo/actions/runs/$run"
 case "$path:$event" in
   .github/workflows/testflight.yml:push) version_file=pubspec.yaml ;;
   .github/workflows/public-testflight.yml:push|.github/workflows/public-testflight.yml:workflow_dispatch) version_file=public-app/version.yaml ;;
+  .github/workflows/crm-testflight.yml:push|.github/workflows/crm-testflight.yml:workflow_dispatch) version_file=crm/pubspec.yaml ;;
   *) version_file= ;;
 esac
 if [ -z "$version_file" ] || [ "$branch" != main ]; then

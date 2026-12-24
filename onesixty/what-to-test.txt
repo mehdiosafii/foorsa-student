@@ -1,0 +1,8 @@
+The first version. Please try, in this order:
+
+1. Start, on the first screen: the check of seven minutes.
+2. Learn, then "Speak About the Photo". Allow the microphone, speak for half a minute, then listen to yourself and read your words.
+3. Settings, "Reminder": set a time. The iPhone reminds you from tomorrow on, not on a day that is already done.
+4. Turn on airplane mode, close the app and open it again.
+
+Something wrong? Take a screenshot inside the app and tap "Share Beta Feedback".
