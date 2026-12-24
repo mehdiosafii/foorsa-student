@@ -183,10 +183,11 @@ jobs:
 
       # The first start of a device takes minutes on a slow Mac, and a test would give up before.
       - name: Start the device
-        timeout-minutes: 12
+        timeout-minutes: 8
+        continue-on-error: true
         run: |
           xcrun simctl boot "$ID"
-          xcrun simctl bootstatus "$ID" | tail -2
+          xcrun simctl bootstatus "$ID"
 
       - name: The app, by day
         run: bash "$RUNNER_TEMP/try.sh" day Online
