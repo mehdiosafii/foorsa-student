@@ -34,6 +34,7 @@ import 'bridge_files.dart';
 import 'config.dart';
 import 'embedded_navigation.dart';
 import 'file_fetch.dart';
+import 'kept_files.dart';
 import 'quick_sign_in_offer.dart';
 import 'shell_appearance.dart';
 import 'shell_capabilities.dart';
@@ -202,6 +203,8 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   Color _chromeColor = const Color(0xFF0B1220);
   String _scannerNonce = _newScannerNonce();
   bool _scanInProgress = false;
+  /// What was picked or scanned, until a page has it (kept_files.dart).
+  final KeptFiles _kept = KeptFiles();
   final StudentBiometrics _biometrics = StudentBiometrics(
     origin: Uri.parse(AppConfig.baseUrl).origin,
   );
@@ -216,10 +219,16 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
     // draws, and what the web view needs is read while the app waits for it
     // (on a first launch, for the takeoff), not after.
     final session = _readSession();
+    final cutShort = Platform.isAndroid ? OpenPick.read() : null;
     await whenWebViewMayStart(
         delay: widget.webViewDelay,
         firstFrame: WidgetsBinding.instance.waitUntilFirstFrameRasterized);
     await session;
+    if (await cutShort case final pick? when mounted) {
+      // The page they were on, not Home.
+      _recovery.notePage(pick.page, trusted: _isTrustedPortal(pick.page));
+      unawaited(_kept.takeUp(pick));
+    }
     if (!mounted) return;
     // The portal always opens, on the student's session when they have one:
     // it lasts across launches. Quick sign-in is for after a sign-out: the
@@ -748,7 +757,24 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   /// pages of one paper, and each crosses the bridge as a data URL.
   static const _maxPickedPhotos = 10;
 
-  Future<Map<String, dynamic>> _pickForWeb(String mode, bool multiple) async {
+  /// Without a [tag] (a portal before 24 Dec 2026) every file crosses at once.
+  /// With one the page is given the names, and takes the files one by one from
+  /// what the app keeps (kept_files.dart): this page, or the one that takes
+  /// its place if the phone closes it meanwhile.
+  Future<Map<String, dynamic>> _pickForWeb(String mode, bool multiple, {String? tag}) async {
+    if (tag == null) return filesForPage(await _pick(mode, multiple));
+    _kept.opened(tag);
+    final files = await _pick(mode, multiple, tag: tag);
+    _kept.picked(tag, files);
+    return files.isEmpty ? {'cancelled': true} : {'kept': KeptFiles.names(files)};
+  }
+
+  /// What the student chose: nothing when they cancelled, or when the picker
+  /// could not open. On Android the pick is noted while it is open, because the
+  /// phone may close the whole app behind it.
+  Future<List<KeptFile>> _pick(String mode, bool multiple, {String? tag}) async {
+    final noted = tag != null && Platform.isAndroid;
+    if (noted) await OpenPick(tag: tag, mode: mode, page: _recovery.pageToReload()).write();
     try {
       // Several photos from the library are the pages of one paper (both
       // sides of each parent's card); the portal reviews them as one scan.
@@ -758,13 +784,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
           imageQuality: 92,
           limit: _maxPickedPhotos,
         );
-        if (shots.isEmpty) return {'cancelled': true};
-        return {
-          'files': [
-            for (final shot in shots.take(_maxPickedPhotos))
-              await _fileEntry(shot.name, await shot.readAsBytes()),
-          ]
-        };
+        return [for (final shot in shots.take(_maxPickedPhotos)) (name: shot.name, path: shot.path)];
       }
       if (mode == 'camera' || mode == 'photo') {
         if (mode == 'camera') await ph.Permission.camera.request();
@@ -773,11 +793,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
           maxWidth: 2600,
           imageQuality: 92,
         );
-        if (shot == null) return {'cancelled': true};
-        final bytes = await shot.readAsBytes();
-        return {
-          'files': [await _fileEntry(shot.name, bytes)]
-        };
+        return [if (shot != null) (name: shot.name, path: shot.path)];
       }
       final res = await FilePicker.platform.pickFiles(
         type: FileType.custom,
@@ -786,26 +802,41 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
         // Keep paths, not every original alongside the encoded copies.
         withData: false,
       );
-      if (res == null || res.files.isEmpty) return {'cancelled': true};
-      final out = <Map<String, dynamic>>[];
-      for (final f in res.files) {
-        if (f.path == null && f.bytes == null) continue;
-        out.add(await _fileEntry(f.name, f.bytes ?? await f.xFile.readAsBytes()));
-      }
-      if (out.isEmpty) return {'cancelled': true};
-      return {'files': out};
+      return [
+        for (final file in res?.files ?? const <PlatformFile>[])
+          if (file.path case final path?) (name: file.name, path: path),
+      ];
     } catch (_) {
-      return {'cancelled': true};
+      return const [];
+    } finally {
+      if (noted) unawaited(OpenPick.clear());
     }
   }
 
+  /// FoorsaShellKeptFiles (tag, 'look' | 'take' | 'scan' | 'done', index).
+  Future<Object?> _keptForWeb(InAppWebViewController controller, List<dynamic> args) async {
+    final tag = args.isEmpty ? null : keptTag(args[0]);
+    // Official papers: only the portal's own page, as for the scanner.
+    if (tag == null || !_isTrustedPortal(await controller.getUrl())) return null;
+    switch (args.length > 1 ? args[1] : null) {
+      case 'look':
+        return _kept.look(tag);
+      case 'take':
+        return _kept.take(tag, args.length > 2 ? args[2] : null);
+      case 'scan':
+        return _kept.scan(tag);
+      case 'done':
+        _kept.done(tag);
+    }
+    return null;
+  }
 
   // ── Guided document capture (new shells; old shells keep the picker) ──
   static const guidedScanNoBackCamera =
       'This device has no back camera to scan with. Choose a photo or a file instead.';
 
   Future<Map<String, dynamic>> _guidedScanForWeb(
-      Object? request, Object? callingNonce) async {
+      Object? request, Object? callingNonce, {String? tag}) async {
     if (!mounted || (!Platform.isIOS && !Platform.isAndroid)) {
       return {'unsupported': true};
     }
@@ -833,13 +864,31 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
       if (!mounted) return {'cancelled': true};
       final profile = GuidedDocumentProfile.fromPortal(
           request, ShellLanguage.instance.current);
+      if (tag != null) _kept.opened(tag);
+      final scan = await _scan(profile, tag);
+      if (tag != null) _kept.scanned(tag, scan);
+      // Recheck the trusted origin after the camera closes: a WebView
+      // navigation meanwhile must not receive official-document pixels, even
+      // if the original request was from the correct host. The portal's page
+      // that took this one's place asks for them by the tag (kept_files.dart).
+      final destination = await _controller?.getUrl();
+      if (!mounted || !_isTrustedPortal(destination) || callingNonce != _scannerNonce) {
+        return {'cancelled': true};
+      }
+      return scan;
+    } catch (_) {
+      return {'error': _say(_cameraCouldNotOpen)};
+    } finally {
+      _scanInProgress = false;
+    }
+  }
+
+  /// The camera's answer: its page, a cancel, or what went wrong.
+  Future<Map<String, dynamic>> _scan(GuidedDocumentProfile profile, String? tag) async {
+    try {
       if (Platform.isIOS) {
         final native = await NativeDocumentScanner()
             .scan(profile: profile, language: ShellLanguage.instance.current);
-        final destination = await _controller?.getUrl();
-        if (!mounted || !_isTrustedPortal(destination) || callingNonce != _scannerNonce) {
-          return {'cancelled': true};
-        }
         // Errors and cancellation never silently switch to an ordinary photo
         // picker. The native scanner answers "unsupported" only for a device
         // with no back camera, and the Flutter camera would find none either
@@ -848,6 +897,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
         if (native['unsupported'] != true) return native;
         return {'error': guidedScanNoBackCamera};
       }
+      if (!mounted) return {'cancelled': true};
       final result = await Navigator.of(context).push<GuidedScanResult>(
         MaterialPageRoute<GuidedScanResult>(
           fullscreenDialog: true,
@@ -858,23 +908,14 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
       );
       if (result == null) return {'cancelled': true};
       if (result.useLegacyCamera) {
-        final picked = await _pickForWeb('camera', false);
-        final destination = await _controller?.getUrl();
-        if (!mounted || !_isTrustedPortal(destination) || callingNonce != _scannerNonce) {
-          return {'cancelled': true};
-        }
-        return picked;
+        // The phone's own camera app: another app, as the photo library is.
+        return await filesForPage(await _pick('camera', false, tag: tag));
       }
       final picture = result.file;
       if (picture == null) return {'cancelled': true};
       // The photo made ready on the phone (upright, bounded, no metadata),
       // else the camera's own file.
       final bytes = result.bytes ?? await picture.readAsBytes();
-      // Recheck the trusted origin after the modal closes: a WebView
-      // navigation during camera use must not receive official-document
-      // pixels, even if the original request was from the correct host.
-      final destination = await _controller?.getUrl();
-      final samePortal = _isTrustedPortal(destination);
       // This is an official-document photo. The portal receives its bytes
       // immediately; don't retain a second unencrypted copy in camera temp.
       try {
@@ -882,17 +923,12 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
       } catch (_) {
         // Device camera providers may manage the temporary file themselves.
       }
-      if (!samePortal || callingNonce != _scannerNonce) {
-        return {'cancelled': true};
-      }
       return {
         'files': [await _fileEntry(picture.name, bytes)],
         if (result.liveReading != null) 'liveReading': result.liveReading,
       };
     } catch (_) {
       return {'error': _say(_cameraCouldNotOpen)};
-    } finally {
-      _scanInProgress = false;
     }
   }
 
@@ -1340,6 +1376,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
     _holdTimer?.cancel();
     _restTimer?.cancel();
     _startWatch.dispose();
+    _kept.dispose();
     _stopReloadWatch();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -1551,7 +1588,14 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                     callback: (args) => _pickForWeb(
                       args.isNotEmpty ? args[0].toString() : 'file',
                       args.length > 1 && args[1] == true,
+                      tag: args.length > 2 ? keptTag(args[2]) : null,
                     ),
+                  );
+                  // What was picked or scanned for a page the phone closed
+                  // meanwhile, and each picked file on its own.
+                  controller.addJavaScriptHandler(
+                    handlerName: 'FoorsaShellKeptFiles',
+                    callback: (args) => _keptForWeb(controller, args),
                   );
                   // The guided scanner is opt-in and only called by the
                   // document workflow. Existing camera/file handlers remain
@@ -1561,6 +1605,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                     callback: (args) => _guidedScanForWeb(
                       args.isNotEmpty ? args[0] : 'page',
                       args.length > 1 ? args[1] : null,
+                      tag: args.length > 2 ? keptTag(args[2]) : null,
                     ),
                   );
                   controller.addJavaScriptHandler(

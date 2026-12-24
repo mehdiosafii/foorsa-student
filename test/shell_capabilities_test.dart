@@ -15,6 +15,7 @@ void main() {
       'pagePermissions': 2,
       'adhan': 1,
       'session': 2,
+      'keptFiles': 1,
     });
   });
 
@@ -29,6 +30,7 @@ void main() {
       'pagePermissions': 2,
       'adhan': 1,
       'session': 2,
+      'keptFiles': 1,
     });
   });
 
