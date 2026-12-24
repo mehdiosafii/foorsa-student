@@ -125,11 +125,29 @@ final class Online: AppTest {
         press("Set a time")
         rest(0.8)
         picture("sheet")
-        press("Remind me")
+        let remind = see(button("Remind me"))
+        let place = remind.frame
+        remind.tap()
+        if !yes.waitForExistence(timeout: 20) {
+            note("reminder", "no question after a tap at \(place); the button is at \(remind.frame)")
+            picture("no-question")
+            // As a finger does it: on the place, not on the name.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.86)).tap()
+        }
         allow()
         see(text("Done. See you at"))
         rest(0.5)
         picture("done")
+        // Every first tap has to count, soon after the sheet has come and later.
+        for pause in [0.4, 0.8, 1.5, 3] {
+            open("/app/settings", seed: Self.known())
+            press("Set a time")
+            rest(pause)
+            let again = see(button("Remind me"))
+            let place = again.frame
+            again.tap()
+            note("reminder after \(pause) s", "done: \(text("Done. See you at").waitForExistence(timeout: 10)), tap at \(place), button at \(again.frame)")
+        }
     }
 
     func testKeyboard() {

@@ -35,10 +35,7 @@ final class RecognizerScribe: Scribe, @unchecked Sendable {
     }
 
     func add(_ buffer: AVAudioPCMBuffer) {
-        lock.lock()
-        let request = self.request
-        lock.unlock()
-        request?.append(buffer)
+        lock.withLock { request }?.append(buffer)
     }
 
     @MainActor
@@ -48,9 +45,7 @@ final class RecognizerScribe: Scribe, @unchecked Sendable {
         request.taskHint = .dictation
         request.addsPunctuation = false
         request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
-        lock.lock()
-        self.request = request
-        lock.unlock()
+        lock.withLock { self.request = request }
         began = Date()
         task = Self.listen(recognizer, request, turn) { [weak self] piece, ended in self?.heard(piece, ended) }
     }
@@ -83,17 +78,12 @@ final class RecognizerScribe: Scribe, @unchecked Sendable {
     }
 
     private func quiet() {
-        lock.lock()
-        request = nil
-        lock.unlock()
+        lock.withLock { request = nil }
     }
 
     @MainActor
     func finish() async {
-        lock.lock()
-        let request = self.request
-        lock.unlock()
-        guard let request, !over else { return }
+        guard let request = lock.withLock({ request }), !over else { return }
         let once = Once()
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             closing = { once.run { done.resume() } }
