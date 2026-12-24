@@ -116,7 +116,9 @@ const topColourScript = '''
 Uri? recoverableCrmPage(Uri? url) {
   final base = Uri.parse(CrmConfig.baseUrl);
   if (url == null || url.scheme != base.scheme || url.host != base.host ||
-      url.port != base.port || url.userInfo.isNotEmpty) return null;
+      url.port != base.port || url.userInfo.isNotEmpty) {
+    return null;
+  }
   final first = url.pathSegments.isEmpty ? '' : url.pathSegments.first;
   if (const {'api', 'auth', 'native-sign-in', 'contract', 'authorization', 'onboarding', 'intake', 'application-form'}.contains(first)) return null;
   return base.replace(path: url.path);
@@ -830,7 +832,9 @@ class _WebPaneState extends State<_WebPane> with WidgetsBindingObserver {
                 onReceivedError: (controller, request, error) {
                   if (!mounted || controller != _controller || request.isForMainFrame != true) return;
                   if (error.type == WebResourceErrorType.CANCELLED ||
-                      !crmLoadFailed(ios: Platform.isIOS, code: error.type.toNativeValue(), description: error.description)) return;
+                      !crmLoadFailed(ios: Platform.isIOS, code: error.type.toNativeValue(), description: error.description)) {
+                    return;
+                  }
                   _loaderLimit?.cancel();
                   _failedLoad = true;
                   setState(() {
