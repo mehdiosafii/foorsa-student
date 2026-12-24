@@ -45,6 +45,13 @@ class _Picker extends Fake with MockPlatformInterfaceMixin implements ImagePicke
   }
 }
 
+/// The app deletes its copies without holding anybody up; a busy machine takes its time over it.
+Future<void> _gone(Iterable<File> files) async {
+  for (var i = 0; i < 500 && files.any((file) => file.existsSync()); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
 void main() {
   late Directory root;
   late _Picker picker;
@@ -93,7 +100,7 @@ void main() {
     expect(app.look(_tag)['state'], 'ready');
     app.done(_tag);
     expect(app.look(_tag), {'state': 'none'});
-    await pumpEventQueue();
+    await _gone(photos);
     expect(photos.any((photo) => photo.existsSync()), isFalse, reason: 'the app keeps no copy of a paper');
   });
 
@@ -115,9 +122,16 @@ void main() {
     final outside = Directory('/var/tmp').createTempSync('kept-files');
     addTearDown(() => outside.deleteSync(recursive: true));
     final original = File('${outside.path}/passport.pdf')..writeAsStringSync('mine');
-    final app = KeptFiles()..picked(_tag, [kept(original), (name: 'x.pdf', path: '${root.path}/../../../var/tmp/${outside.uri.pathSegments.reversed.elementAt(1)}/passport.pdf')]);
+    // They go in order, so once the last is gone the two before it have been passed over.
+    final last = copy('last.jpg');
+    final app = KeptFiles()..picked(_tag, [
+      kept(original),
+      (name: 'x.pdf', path: '${root.path}/../../../var/tmp/${outside.uri.pathSegments.reversed.elementAt(1)}/passport.pdf'),
+      kept(last),
+    ]);
     app.done(_tag);
-    await pumpEventQueue();
+    await _gone([last]);
+    expect(last.existsSync(), isFalse);
     expect(original.existsSync(), isTrue);
   });
 
@@ -304,8 +318,7 @@ void main() {
 
         expect(await ask(tester, 'FoorsaShellKeptFiles', [_tag, 'done']), isNull);
         expect(await ask(tester, 'FoorsaShellKeptFiles', [_tag, 'look']), {'state': 'none'});
-        await pumpEventQueue();
-        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await _gone(photos);
       });
       expect(photos.any((photo) => photo.existsSync()), isFalse);
       await close(tester);
