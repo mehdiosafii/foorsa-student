@@ -89,9 +89,38 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "### OneSixty $name ($number): build=$build, upload=$upload" >> "$GITHUB_STEP_SUMMARY"
 
+  # Needs no Mac, so the bundle id is there early: App Store Connect offers it for the app record.
+  register:
+    needs: version
+    if: needs.version.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASC_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+      ASC_KEY_ID: ${{ vars.APPSTORE_API_KEY_ID }}
+      ASC_ISSUER_ID: ${{ vars.APPSTORE_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Register the bundle id
+        if: env.ASC_KEY != ''
+        run: |
+          python3 scripts/app_store_connect.py ensure-bundle-id "$BUNDLE_ID" "$APP_NAME"
+          python3 scripts/app_store_connect.py app-exists "$BUNDLE_ID" || [[ $? == 3 ]]
+
   simulator:
     if: github.event_name == 'pull_request'
-    runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The iOS the app is built with, and the one before it, which many learners still have.
+          - image: xcode-27
+            xcode: '^27.1'
+          - image: macos-26
+            xcode: latest-stable
+    runs-on: ${{ matrix.image }}
     timeout-minutes: 60
     defaults:
       run:
@@ -103,7 +132,7 @@ jobs:
 
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
-          xcode-version: '^27.1'
+          xcode-version: ${{ matrix.xcode }}
 
       - name: Build for the simulator
         run: |
@@ -182,13 +211,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: onesixty-pictures
+          name: onesixty-pictures-${{ matrix.image }}
           path: ${{ runner.temp }}/pictures
           retention-days: 14
           if-no-files-found: ignore
 
   ios:
-    needs: version
+    needs: [version, register]
     if: needs.version.outputs.build == 'true'
     # Xcode 27.1 (the iOS 27.1 SDK), as the other apps: iPhone Duo's screens.
     runs-on: xcode-27
@@ -215,10 +244,6 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-
-      - name: Register the bundle id
-        if: env.SIGNING == 'cloud'
-        run: python3 scripts/app_store_connect.py ensure-bundle-id "$BUNDLE_ID" "$APP_NAME"
 
       - name: Check App Store Connect has the app and this build number is free
         id: asc
