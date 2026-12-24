@@ -1,0 +1,8 @@
+{
+  "name": "foorsa-desktop-app-check",
+  "private": true,
+  "description": "The Electron the app is made with, to run it as a developer does. See check.cjs.",
+  "dependencies": {
+    "electron": "45.3.3"
+  }
+}

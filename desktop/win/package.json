@@ -1,0 +1,9 @@
+{
+  "name": "foorsa-desktop-win",
+  "private": true,
+  "type": "module",
+  "description": "Packages the Foorsa desktop app for Windows. See package-win.mjs.",
+  "dependencies": {
+    "@electron/packager": "20.3.1"
+  }
+}

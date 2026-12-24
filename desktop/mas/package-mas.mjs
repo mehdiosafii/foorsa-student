@@ -29,7 +29,7 @@ async function one(arch) {
     asar: true, prune: false, derefSymlinks: true,
     // The browser hands a confirmed sign-in back to the app through foorsa-desktop://.
     protocols: [{ name: 'Foorsa', schemes: ['foorsa-desktop'] }],
-    ignore: [/^\/node_modules/, /\.map$/, /^\/test/, /^\/mas/, /^\/native/, /^\/voice\/.*\.cc$/],
+    ignore: [/^\/node_modules/, /\.map$/, /^\/test/, /^\/mas/, /^\/win/, /^\/native/, /^\/voice\/(?!NOTICE\.md$)/],
     usageDescription: {
       Microphone: 'Foorsa uses the microphone for voice and video calls.',
       Camera: 'Foorsa uses the camera for video calls.'

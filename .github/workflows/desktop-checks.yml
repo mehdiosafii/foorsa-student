@@ -1,0 +1,129 @@
+# The Foorsa desktop app (desktop/) on real Macs and Windows, before it reaches anybody:
+# - the voice program (desktop/voice) is built and put through desktop/test/engine-check.cjs
+# - voice cleaning is run in the app itself (desktop/test/app-check): calls, voice notes, the program killed mid-call.
+#   On a Mac also in the package TestFlight gets, inside the App Store's sandbox.
+# - on Windows the installer people get is made, installed, installed over a running Foorsa, and removed.
+# Nothing is published. The Windows installer is kept with the run for whoever sends it on.
+# The pages come from home.foorsa.ma/voice, so a change there is released first.
+name: Foorsa desktop checks
+
+on:
+  pull_request:
+    paths: ['desktop/**', .github/workflows/desktop-checks.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+
+      - name: Build the voice program
+        run: bash desktop/voice/build-mac.sh "$RUNNER_TEMP/voice"
+
+      - name: The app's own tests
+        run: node --test desktop/test/*.test.js
+
+      - name: The voice program on this Mac
+        run: node desktop/test/engine-check.cjs "$RUNNER_TEMP/voice/Foorsa Voice" "$RUNNER_TEMP/voice/libonnxruntime.1.23.2.dylib"
+
+      - name: Voice cleaning in the app
+        if: '!cancelled()'
+        run: |
+          set -euo pipefail
+          (cd desktop/test/app-check && npm ci --ignore-scripts && node node_modules/electron/install.js)
+          mkdir -p "$RUNNER_TEMP/dev"
+          cp "$RUNNER_TEMP/voice/Foorsa Voice" "$RUNNER_TEMP/dev/foorsa-voice"
+          cp "$RUNNER_TEMP/voice/libonnxruntime.1.23.2.dylib" "$RUNNER_TEMP/dev/runtime"
+          node desktop/test/app-check/check.cjs --app desktop/test/app-check/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron --voice "$RUNNER_TEMP/dev"
+
+      - name: Package the app as TestFlight gets it
+        if: '!cancelled()'
+        run: |
+          set -euo pipefail
+          for arch in arm64 x86_64; do swiftc -O -target "$arch-apple-macos12.0" desktop/native/notifier.swift -o "$RUNNER_TEMP/notifier-$arch"; done
+          lipo -create "$RUNNER_TEMP/notifier-arm64" "$RUNNER_TEMP/notifier-x86_64" -output "$RUNNER_TEMP/Foorsa Notifications"
+          (cd desktop/mas && npm ci --ignore-scripts && node package-mas.mjs "$RUNNER_TEMP/out" 1 "$RUNNER_TEMP/Foorsa Notifications" "$RUNNER_TEMP/voice/Foorsa Voice" "$RUNNER_TEMP/voice/libonnxruntime.1.23.2.dylib")
+          bash desktop/mas/sign-adhoc.sh "$RUNNER_TEMP/out/Foorsa.app"
+
+      # Signed ad hoc, so some of what Apple's own signature allows may be missing here.
+      - name: Voice cleaning in the sandboxed app
+        if: '!cancelled()'
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/out/Foorsa.app/Contents/MacOS/Foorsa"
+          "$app" >"$RUNNER_TEMP/first.log" 2>&1 & pid=$!      # macOS makes the app's own folder at its first start
+          sleep 15; kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; tail -5 "$RUNNER_TEMP/first.log"
+          node desktop/test/app-check/check.cjs --app "$app" --mic page --data "$HOME/Library/Containers/ma.foorsa.home.desktop/Data/Library/Application Support/foorsa-desktop"
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+
+      - name: Build the voice program
+        run: ./desktop/voice/build-windows.ps1 "$env:RUNNER_TEMP\voice"
+
+      - name: The app's own tests
+        run: node --test desktop/test/voice.test.js
+
+      - name: The voice program on this computer
+        run: node desktop/test/engine-check.cjs "$env:RUNNER_TEMP\voice\foorsa-voice.exe" "$env:RUNNER_TEMP\voice\onnxruntime.dll"
+
+      - name: Make the installer
+        if: '!cancelled()'
+        run: ./desktop/win/make-installer.ps1 "$env:RUNNER_TEMP\voice" "$env:RUNNER_TEMP\setup"
+
+      - name: Windows' own virus scanner
+        if: '!cancelled()'
+        continue-on-error: true
+        run: |
+          $scan = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe", "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
+          & $scan.FullName -SignatureUpdate | Select-Object -Last 2
+          & $scan.FullName -Scan -ScanType 3 -File (Get-Item "$env:RUNNER_TEMP\setup\*.exe").FullName -DisableRemediation
+
+      - name: Install it
+        if: '!cancelled()'
+        run: ./desktop/test/installer-check.ps1 install "$env:RUNNER_TEMP\setup"
+
+      - name: Voice cleaning in the installed app
+        if: '!cancelled()'
+        run: node desktop/test/app-check/check.cjs --app "$env:LOCALAPPDATA\Programs\Foorsa\Foorsa.exe" --data "$env:APPDATA\foorsa-desktop"
+
+      - name: Install over it while it runs, then remove it
+        if: '!cancelled()'
+        run: ./desktop/test/installer-check.ps1 rest "$env:RUNNER_TEMP\setup"
+
+      - name: Keep the installer
+        if: '!cancelled()'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: foorsa-windows-installer
+          path: ${{ runner.temp }}/setup/*.exe
+          retention-days: 14
