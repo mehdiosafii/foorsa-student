@@ -177,8 +177,15 @@ jobs:
           # try.sh <name of the result> <tests…>
           set -o pipefail
           name=$1; shift
-          xcodebuild test-without-building -project OneSixty.xcodeproj -scheme OneSixty -destination "id=$ID" -derivedDataPath "$RUNNER_TEMP/build" \
-            $(printf -- '-only-testing:OneSixtyUITests/%s ' "$@") -resultBundlePath "$RUNNER_TEMP/$name.xcresult" 2>&1 | grep -E "Test Case|error:|\*\*|Failing|^NOTE"
+          try() {
+            rm -rf "$RUNNER_TEMP/$name.xcresult"
+            xcodebuild test-without-building -project OneSixty.xcodeproj -scheme OneSixty -destination "id=$ID" -derivedDataPath "$RUNNER_TEMP/build" \
+              $(printf -- '-only-testing:OneSixtyUITests/%s ' "$@") -resultBundlePath "$RUNNER_TEMP/$name.xcresult" 2>&1 | grep -E "Test Case|error:|\*\*|Failing|^NOTE" | tee "$RUNNER_TEMP/$name.log"
+          }
+          status=0; try "$@" || status=$?
+          # On a slow Mac the first start can end before a single test has begun. That says nothing about the app.
+          if [[ $status != 0 ]] && ! grep -q "Test Case" "$RUNNER_TEMP/$name.log"; then echo "No test has begun. Once more."; status=0; try "$@" || status=$?; fi
+          exit $status
           SH
 
       # The first start of a device takes minutes on a slow Mac, and a test would give up before.
@@ -193,8 +200,12 @@ jobs:
           # And iOS hides its own when it thinks so.
           for domain in com.apple.keyboard.preferences com.apple.Preferences; do xcrun simctl spawn "$ID" defaults write $domain AutomaticMinimizationEnabled -bool false || true; done
 
+      - name: Speaking and the reminder
+        run: bash "$RUNNER_TEMP/try.sh" voice Online/testSpeaking Online/testReminderAndSettings
+
       - name: The app, by day
-        run: bash "$RUNNER_TEMP/try.sh" day Online
+        if: ${{ !cancelled() && env.ID != '' }}
+        run: bash "$RUNNER_TEMP/try.sh" day Online/testNewcomer Online/testFrench Online/testArabic Online/testProgressComesBack Online/testKeyboard Online/testNoConnectionAtAll
 
       - name: At night
         if: ${{ !cancelled() && env.ID != '' }}
@@ -221,7 +232,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           mkdir -p "$RUNNER_TEMP/pictures"
-          for x in day night tour keeping offline; do
+          for x in voice day night tour keeping offline; do
             [[ -d "$RUNNER_TEMP/$x.xcresult" ]] || continue
             xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$x.xcresult" --output-path "$RUNNER_TEMP/out-$x" > /dev/null || continue
             python3 - "$RUNNER_TEMP/out-$x" "$RUNNER_TEMP/pictures" <<'PY'
