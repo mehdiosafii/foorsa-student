@@ -6,15 +6,15 @@
 # the build, and the next request may find one. This runs that one job again until it does.
 #
 # Only that case is asked again: a job that got a machine and failed is a real failure and is left
-# for a person, and a version main has moved past is left alone. Both apps' releases are covered:
-# Foorsa Student's and the public app's (public-app/README.md).
+# for a person, and a version main has moved past is left alone. Three apps' releases are covered:
+# Foorsa Student's, the public app's (public-app/README.md) and the CRM's (crm/README.md).
 #
 # By hand, without a button: write a run's id in .github/testflight-retry.txt and merge.
 name: TestFlight retry
 
 on:
   workflow_run:
-    workflows: [TestFlight, Public app TestFlight]
+    workflows: [TestFlight, Public app TestFlight, Foorsa CRM TestFlight]
     types: [completed]
     branches: [main]
   push:
