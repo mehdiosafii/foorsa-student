@@ -1,5 +1,5 @@
 'use strict';
-const { app, BaseWindow, BrowserWindow, Menu, Tray, Notification, dialog, ipcMain, session, shell, nativeImage,
+const { app, BaseWindow, BrowserWindow, Menu, Tray, Notification, dialog, ipcMain, net, session, shell, nativeImage,
   powerMonitor, systemPreferences, screen, webFrameMain, webContents } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -9,8 +9,9 @@ const { HOME, appURL, isTrusted, isGoogleSignIn, isGoogleSignInHop, externalURL,
 const settings = require('./settings');
 const tabs = require('./tabs');
 const updater = require('./updater');
+const { Voice } = require('./voice');
 
-const VERSION = '1.4.6';
+const VERSION = '1.5.0';
 // FOORSA_TEST_PLATFORM lets the test harness walk the macOS code paths on another system; a packaged app ignores it.
 const PLATFORM = (!app.isPackaged && process.env.FOORSA_TEST_PLATFORM) || process.platform;
 const IS_WIN = PLATFORM === 'win32';
@@ -837,6 +838,22 @@ function noteClicked(key) {
   if (IS_MAC) { try { app.focus({ steal: true }); } catch { /* older Electron */ } }
 }
 
+// Voice cleaning: colleagues' voices taken out of calls and voice notes by "Foorsa Voice", a small program
+// beside the app (voice.js). A build without it answers that this computer cannot.
+let voice = null;
+function voiceCleaning() {
+  if (voice) return voice;
+  const test = !app.isPackaged && process.env.FOORSA_TEST_VOICE;
+  const [folder, program, library] = test ? [test, 'foorsa-voice', 'runtime']
+    : IS_MAC ? [path.join(path.dirname(process.execPath), '..', 'Frameworks'), 'foorsa-voice', 'libonnxruntime.1.23.2.dylib']
+      : [path.join(process.resourcesPath, 'voice'), 'foorsa-voice.exe', 'onnxruntime.dll'];
+  voice = new Voice({
+    folder: path.join(app.getPath('userData'), 'voice'), program: path.join(folder, program), runtime: path.join(folder, library),
+    fetch: (url, more) => net.fetch(url, { credentials: 'omit', ...more }), version: app.getVersion()
+  });
+  return voice;
+}
+
 // A Mac shows an app's own notifications only when an Apple developer has signed it (Chromium's and
 // Electron's notifications fail without a word otherwise). The older notification centre still serves
 // locally signed apps, so Foorsa's notifications go through "Foorsa Notifications", a small helper inside
@@ -1045,6 +1062,16 @@ function setupIPC() {
     return true;
   });
   ipcMain.handle('foorsa:call', (e, url) => { authorize(e); createWindow(appURL(url), 'call'); return true; });
+  // Voice cleaning: only for Foorsa's own pages, tabs and call windows alike.
+  const ownPage = e => !!e.senderFrame && e.senderFrame === e.sender.mainFrame && isTrusted(e.senderFrame.url);
+  ipcMain.handle('foorsa:voice', (e, what) => {
+    if (!ownPage(e)) throw new Error('Not a Foorsa page');
+    return what === 'prepare' ? voiceCleaning().prepare() : voiceCleaning().state();
+  });
+  ipcMain.on('foorsa:voice-port', e => {
+    const [port] = e.ports;
+    if (port && ownPage(e)) voiceCleaning().connect(port); else if (port) port.close();
+  });
   ipcMain.handle('foorsa:show-window', e => {
     authorize(e);
     const found = tabs.find(e.sender);
@@ -1694,6 +1721,7 @@ else {
   if (IS_WIN) { try { app.setToastActivatorCLSID(TOAST_CLSID); } catch { /* older Electron */ } }
   app.on('second-instance', () => { if (mainWindow) reveal(mainWindow); });
   app.on('before-quit', () => { quitting = true; });
+  app.on('will-quit', () => { if (voice) voice.close(); });
   app.on('second-instance', (_event, argv) => { const link = (argv || []).find(a => typeof a === 'string' && a.startsWith('foorsa-desktop://')); if (link) passkeyAnswer(link); });
   app.whenReady().then(async () => {
     await offerMoveToApplications(); // relaunches from Applications if the person agrees

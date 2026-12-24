@@ -1,7 +1,7 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('foorsaDesktop', Object.freeze({
-  version: '1.4.6',
+  version: '1.5.0',
   openWindow: (url = '/') => ipcRenderer.invoke('foorsa:window', url),
   openCall: (url = '/') => ipcRenderer.invoke('foorsa:call', url),
   notify: (notification) => ipcRenderer.invoke('foorsa:notify', notification),
@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('foorsaDesktop', Object.freeze({
   // passkeys already are; the browser hands the sign-in back and this tab opens signed in.
   signInInBrowser: method => ipcRenderer.invoke('foorsa:browser-sign-in', method),
   cancelBrowserSignIn: () => ipcRenderer.send('foorsa:browser-sign-in-cancel'),
+  // Voice cleaning (voice.js): whether this computer can do it now ('state'), and getting it ready ('prepare').
+  voice: what => ipcRenderer.invoke('foorsa:voice', what === 'prepare' ? 'prepare' : 'state'),
   // Foorsa hands back what happened to a notification it showed for the page: 'click', 'close', or
   // 'reply' with the text typed in the notification.
   onNotice: callback => {
@@ -27,3 +29,7 @@ contextBridge.exposeInMainWorld('foorsaDesktop', Object.freeze({
     });
   }
 }));
+// A Foorsa page (or one framed in it) opens a line of its own to the voice program. The app checks the page again.
+window.addEventListener('message', event => {
+  if (event.data === 'foorsa:voice-port' && event.origin === location.origin && event.ports.length === 1) ipcRenderer.postMessage('foorsa:voice-port', null, [event.ports[0]]);
+});
