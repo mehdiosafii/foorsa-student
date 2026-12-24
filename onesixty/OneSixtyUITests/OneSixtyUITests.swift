@@ -23,6 +23,8 @@ class AppTest: XCTestCase {
         if let seed { app.launchEnvironment["ONESIXTY_SEED"] = seed.isEmpty ? "" : String(data: try! JSONSerialization.data(withJSONObject: seed), encoding: .utf8)! }
         if voice { app.launchEnvironment["ONESIXTY_VOICE"] = "1" }
         app.launch()
+        // The page is often there before the launch picture has gone, and the picture takes every tap.
+        _ = gone(app.descendants(matching: .any)["cover"].firstMatch, 60)
     }
 
     static func known(_ more: [String: Any] = [:]) -> [String: Any] {
@@ -41,6 +43,16 @@ class AppTest: XCTestCase {
         return element
     }
 
+    /// Waits until it is no longer there.
+    func gone(_ element: XCUIElement, _ seconds: TimeInterval) -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while element.exists {
+            if Date() > end { return false }
+            rest(0.2)
+        }
+        return true
+    }
+
     func press(_ name: String, _ line: UInt = #line) { see(button(name), 50, line).tap() }
 
     /// The iPhone's own question, for example for the microphone.
@@ -52,8 +64,15 @@ class AppTest: XCTestCase {
 
     var yes: XCUIElement { XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"].firstMatch }
 
-    /// A line for the log of the workflow.
-    func note(_ name: String, _ words: String) { print("NOTE \(name): \(words)") }
+    /// A line for whoever reads the results.
+    func note(_ name: String, _ words: String) {
+        let line = "NOTE \(name): \(words)"
+        print(line)
+        let paper = XCTAttachment(string: line)
+        paper.name = "note"
+        paper.lifetime = .keepAlways
+        add(paper)
+    }
 
     func picture(_ name: String) {
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -162,6 +181,7 @@ final class Online: AppTest {
         field.typeText("tory")
         rest(3)
         picture("typed")
+        note("keyboard", "drawn: \(drawn) at \(drawn ? "\(app.keyboards.firstMatch.frame)" : "-"), the field says \(field.value ?? "-")")
         guard !drawn else { return }
         // Is it this Mac, which lends its own keyboard to the device? Then a field of iOS itself has none either.
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
@@ -184,6 +204,44 @@ final class Online: AppTest {
             rest(0.4)
             picture(language)
         }
+    }
+}
+
+/// Does every tap count? The same page in our app and in Safari, a sheet that opens and closes.
+final class Taps: AppTest {
+    private func count(_ rounds: Int, _ pause: Double) -> [String] {
+        var lost: [String] = []
+        let title = text("Same time tomorrow?")
+        let open = see(button("Set a time"), 60)
+        for round in 1...rounds {
+            rest(pause)
+            open.tap()
+            if !title.waitForExistence(timeout: 6) { lost.append("open \(round)"); picture("lost-open-\(round)"); continue }
+            rest(pause)
+            button("Close").tap()
+            if !gone(title, 6) { lost.append("close \(round)"); picture("lost-close-\(round)"); button("Close").tap(); _ = gone(title, 6) }
+        }
+        return lost
+    }
+
+    func testApp() {
+        open("/app/settings", seed: Self.known())
+        let quick = count(5, 0.3)
+        let calm = count(5, 1.5)
+        note("taps in the app", "20 taps, lost after 0.3 s: \(quick), lost after 1.5 s: \(calm)")
+    }
+
+    func testSafari() {
+        app = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        app.launch()
+        XCUIDevice.shared.system.open(URL(string: Self.site + "/app/settings")!)
+        // Safari greets a new device with a word or two.
+        for word in ["Continue", "Not Now", "Close"] where button(word).waitForExistence(timeout: 3) { button(word).tap() }
+        rest(3)
+        picture("start")
+        let quick = count(5, 0.3)
+        let calm = count(5, 1.5)
+        note("taps in Safari", "20 taps, lost after 0.3 s: \(quick), lost after 1.5 s: \(calm)")
     }
 }
 
