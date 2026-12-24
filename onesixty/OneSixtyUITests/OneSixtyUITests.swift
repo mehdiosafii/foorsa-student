@@ -97,7 +97,10 @@ final class Online: AppTest {
         rest(0.8)
         picture("result")
         XCTAssertTrue(text("two people who are working outside").exists, "the words are not there")
-        press("You")
+        see(text("Read a model answer"), 40)
+        picture("marked")
+        // A button that stays pressed is no plain button for the test.
+        see(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'You'")).firstMatch).tap()
         rest(1)
         picture("playing")
     }
@@ -132,6 +135,33 @@ final class Online: AppTest {
             rest(0.4)
             picture(language)
         }
+    }
+}
+
+/// Pictures of everything a learner meets, to look at.
+final class Tour: AppTest {
+    func testTour() {
+        for path in ["learn", "mock", "progress", "settings", "words", "plan", "practice/read-select", "practice/write-photo", "practice/listen-type", "practice/interactive-reading", "practice/interactive-listening", "lesson/ls-fill-blanks-1", "game/sprint", "start"] {
+            open("/app/" + path, seed: Self.known())
+            see(app.webViews.firstMatch)
+            rest(5)
+            picture(path.replacingOccurrences(of: "/", with: "-"))
+        }
+        for path in ["duel", "guess", "about"] {
+            open("/" + path, seed: Self.known())
+            see(app.webViews.firstMatch)
+            rest(5)
+            picture("site-" + path)
+        }
+    }
+}
+
+/// Gives the pages the time to put themselves on the device.
+final class Keeping: AppTest {
+    func testKeepsItself() {
+        open(seed: Self.known())
+        see(button("Start, 15 minutes"), 40)
+        rest(40)
     }
 }
 
