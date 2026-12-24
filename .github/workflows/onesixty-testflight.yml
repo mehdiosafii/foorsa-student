@@ -197,7 +197,7 @@ jobs:
         run: bash "$RUNNER_TEMP/try.sh" day Online
 
       - name: At night
-        if: always() && env.ID != ''
+        if: ${{ !cancelled() && env.ID != '' }}
         run: |
           xcrun simctl ui "$ID" appearance dark
           status=0; bash "$RUNNER_TEMP/try.sh" night Night || status=$?
@@ -205,11 +205,11 @@ jobs:
           exit $status
 
       - name: A tour with pictures
-        if: always() && env.ID != ''
+        if: ${{ !cancelled() && env.ID != '' }}
         run: bash "$RUNNER_TEMP/try.sh" tour Tour
 
       - name: Without internet
-        if: always() && env.ID != ''
+        if: ${{ !cancelled() && env.ID != '' }}
         run: |
           bash "$RUNNER_TEMP/try.sh" keeping Keeping || true
           printf '127.0.0.1 onesixty-prep.vercel.app\n::1 onesixty-prep.vercel.app\n' | sudo tee -a /etc/hosts > /dev/null
@@ -218,7 +218,7 @@ jobs:
           bash "$RUNNER_TEMP/try.sh" offline Offline
 
       - name: Collect the pictures
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p "$RUNNER_TEMP/pictures"
           for x in day night tour keeping offline; do
@@ -238,7 +238,7 @@ jobs:
           ls "$RUNNER_TEMP/pictures" | head -80
 
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: onesixty-${{ matrix.device }}-${{ matrix.image }}
           path: ${{ runner.temp }}/pictures
