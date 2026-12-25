@@ -13,7 +13,8 @@ onrtctransform = async ({ transformer: { readable, writable, options: { port } }
   });
   decoder.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 1 });
   await readable.pipeThrough(new TransformStream({ transform(packet, to) {
-    decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: Math.round((packet.timestamp ?? packet.getMetadata().rtpTimestamp) / 0.048), data: packet.data }));
+    // One without sound comes when the microphone is changed.
+    if (packet.data.byteLength) decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: Math.round((packet.timestamp ?? packet.getMetadata().rtpTimestamp) / 0.048), data: packet.data }));
     to.enqueue(packet);
   } })).pipeTo(writable);
 };

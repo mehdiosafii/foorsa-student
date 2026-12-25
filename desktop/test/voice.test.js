@@ -100,7 +100,7 @@ test('a computer busy just then is measured again the next time, not marked slow
 
 const measures = w => w.engines.reduce((n, e) => n + e.got.filter(([kind]) => kind === 'B').length, 0);
 test('and while Foorsa stays open: after a while, a few times, never during a call, and the best counts', async () => {
-  const w = world({ speed: { b40: 1.4, b64: 1.2 } }), voice = await ready(w, { againMs: [30, 30, 30] });
+  const w = world({ speed: { b40: 1.4, b64: 1.2 } }), voice = await ready(w, { againMs: [30, 400, 30] });
   assert.equal(measures(w), 1);
   w.speed = { b40: 1.9, b64: 1.7 };                        // busier still
   await until(() => measures(w) === 2);
@@ -110,7 +110,7 @@ test('and while Foorsa stays open: after a while, a few times, never during a ca
   page.say({ kind: 'O', id: 1, hops: 8, samples: silence(48000) });
   await until(() => page.of('o').length === 1);
   w.speed = { b40: 0.2, b64: 0.15 };
-  await new Promise(r => { setTimeout(r, 120); });
+  await new Promise(r => { setTimeout(r, 600); });
   assert.equal(measures(w), 2);
   page.say({ kind: 'X', id: 1 });
   await until(() => voice.state().speed.b64 === 0.15);
@@ -120,7 +120,8 @@ test('and while Foorsa stays open: after a while, a few times, never during a ca
   voice.close();
 
   const slow = world({ speed: { b40: 1.4, b64: 1.2 } }), other = await ready(slow, { againMs: [10, 10] });
-  await new Promise(r => { setTimeout(r, 200); });
+  await until(() => measures(slow) === 3);
+  await new Promise(r => { setTimeout(r, 100); });
   assert.equal(measures(slow), 3);                         // a computer that is slow is let be
   other.close();
 });
@@ -136,20 +137,20 @@ for (const [what, answer] of Object.entries({
   'no internet': () => { throw new TypeError('net::ERR_INTERNET_DISCONNECTED'); }
 })) {
   test(`a download ${what}: nothing is kept, and it is not asked for again at once`, async () => {
-    const w = world({ answer }), voice = w.make();
+    const w = world({ answer }), voice = w.make({ retryMs: 200 });
     const state = await voice.prepare();
     assert.equal(state.state, 'needed'); assert.ok(state.problem);
     assert.deepEqual(fs.readdirSync(voice.folder), []);
     for (let i = 0; i < 20; i++) await voice.prepare();      // the phone asks every 3 s while its panel is open
     assert.equal(w.asked.length, 1);
-    await new Promise(r => { setTimeout(r, 60); });
+    await new Promise(r => { setTimeout(r, 250); });
     await voice.prepare();
     assert.equal(w.asked.length, 2);
-    await new Promise(r => { setTimeout(r, 50); });
+    await new Promise(r => { setTimeout(r, 150); });
     await voice.prepare();
     assert.equal(w.asked.length, 2);                      // the second time it waits twice as long
     w.answer = null;
-    await new Promise(r => { setTimeout(r, 60); });
+    await new Promise(r => { setTimeout(r, 350); });
     assert.equal((await voice.prepare()).state, 'ready');
     voice.close();
   });
