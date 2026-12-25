@@ -88,12 +88,16 @@ jobs:
           lipo -create "$out/notifier-arm64" "$out/notifier-x86_64" -output "$out/Foorsa Notifications"
           lipo -info "$out/Foorsa Notifications"
 
+      - name: Build the voice program (universal)
+        run: bash desktop/voice/build-mac.sh "$RUNNER_TEMP/voice"
+
       - name: Package Foorsa.app for the Mac App Store
         working-directory: desktop/mas
         run: |
           set -euo pipefail
           npm ci --ignore-scripts
-          node package-mas.mjs "$RUNNER_TEMP/out" "$BUILD_NUMBER" "$RUNNER_TEMP/notifier/Foorsa Notifications"
+          node package-mas.mjs "$RUNNER_TEMP/out" "$BUILD_NUMBER" "$RUNNER_TEMP/notifier/Foorsa Notifications" \
+            "$RUNNER_TEMP/voice/Foorsa Voice" "$RUNNER_TEMP/voice/libonnxruntime.1.23.2.dylib"
           lipo -info "$RUNNER_TEMP/out/Foorsa.app/Contents/MacOS/Foorsa"
 
       - name: Sign ad hoc with the sandbox entitlements
