@@ -7,13 +7,29 @@ const ask = async (path, body) => (await post(path, body)).json();
 const patient = (promise, ms, what) => Promise.race([promise, wait(ms).then(() => { throw new Error(`${what}: no answer in ${ms / 1000} s`); })]);
 const decibels = x => 10 * Math.log10(x.reduce((s, v) => s + v * v, 0) / (x.length || 1) + 1e-12);
 
-/** What a track carries, 100 ms at a time. */
+/** What a track carries on this computer, 100 ms at a time. */
 function listen(track, context) {
   const source = context.createMediaStreamSource(new MediaStream([track])), node = new AudioWorkletNode(context, 'tap'), quiet = context.createGain(), parts = [];
   quiet.gain.value = 0;
   node.port.onmessage = ({ data }) => parts.push(data);
   source.connect(node).connect(quiet).connect(context.destination);
   return { parts, sound() { const x = new Float32Array(parts.length * 1600); parts.forEach((p, i) => x.set(p, i * 1600)); return x; }, lately: (n = 10) => { const x = parts.slice(-n); return x.length ? decibels(Float32Array.from(x.flatMap(p => [...p]))) : -120; } };
+}
+/** What a client hears: the packets that arrive on this receiver (far.js), each at its own time. */
+const farEnd = new Worker('/check/far.js');
+function received(receiver) {
+  const { port1, port2 } = new MessageChannel(), packets = [];
+  let from = performance.now();
+  port1.onmessage = ({ data }) => { if (data.error) void say('error', data); else packets.push({ ...data, came: performance.now() }); };
+  receiver.transform = new RTCRtpScriptTransform(farEnd, { port: port2 }, [port2]);
+  const sound = () => {
+    if (!packets.length) return new Float32Array(0);
+    const start = Math.max(0, Math.round((packets[0].came - from) * 16) - packets[0].samples.length), at = p => start + Math.round((p.at - packets[0].at) * 0.016);
+    const x = new Float32Array(Math.max(...packets.map(p => at(p) + p.samples.length)));
+    for (const p of packets) if (at(p) >= 0) x.set(p.samples, at(p));
+    return x;
+  };
+  return { sound, restart() { packets.length = 0; from = performance.now(); }, lately: (n = 10) => { const x = packets.slice(-5 * n); return x.length ? decibels(Float32Array.from(x.flatMap(p => [...p.samples]))) : -120; } };
 }
 let mic = 'file';
 async function microphone(audio) {
@@ -29,7 +45,8 @@ async function call(voices, mutes, audio) {
   const stream = await microphone(audio), plain = stream.getAudioTracks()[0], a = new RTCPeerConnection(), b = new RTCPeerConnection();
   a.onicecandidate = e => { if (e.candidate) b.addIceCandidate(e.candidate); };
   b.onicecandidate = e => { if (e.candidate) a.addIceCandidate(e.candidate); };
-  const arrived = new Promise(resolve => { b.ontrack = e => resolve(e.track); });
+  let far;
+  const arrived = new Promise(resolve => { b.ontrack = e => { far = received(e.receiver); resolve(e.track); }; });
   const sender = a.addTrack(plain, stream);
   await a.setLocalDescription(); await b.setRemoteDescription(a.localDescription);
   await b.setLocalDescription(); await a.setRemoteDescription(b.localDescription);
@@ -38,7 +55,8 @@ async function call(voices, mutes, audio) {
   const context = new AudioContext({ sampleRate: 16000 });
   await context.audioWorklet.addModule('/check/tap.js'); await context.resume();
   const from = performance.now(), at = () => Math.round(performance.now() - from), events = [];
-  const mic = listen(plain, context), far = listen(track, context);
+  const mic = listen(plain, context);
+  far.restart();
   const cleaning = await voices.cleanCall(sender, { mutes, onState: (state, reason) => events.push([at(), state, reason]) });
   return { plain, sender, events, mic, far, cleaning, at, context, on: () => events.find(e => e[1] === 'on')?.[0] ?? null, off: () => events.find(e => e[1] === 'off') ?? null,
     async until(test, ms) { for (let t = 0; t < ms && !test(); t += 100) await wait(100); return !!test(); },

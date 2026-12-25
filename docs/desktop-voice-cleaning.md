@@ -10,7 +10,7 @@ until it is closed.
 | Where | What |
 | --- | --- |
 | `desktop/voice/foorsa-voice.cc` | "Foorsa Voice", the program: reads sound on its standard input, answers on its standard output. ONNX Runtime 1.23.2 beside it. |
-| `desktop/src/voice.js` | Gets the models (104 MB, once, each held to its SHA-256), starts and restarts the program, measures how fast this computer is, connects pages to it. |
+| `desktop/src/voice.js` | Gets the models (104 MB, once, each held to its SHA-256), starts and restarts the program, measures how fast this computer is (one that looks too slow for calls may only have been busy: it is measured again through the day), connects pages to it. |
 | `desktop/src/voice-engine.js` | The program's own language: a kind, a number, a length, then sound or text. |
 | `foorsaDesktop.voice('state' \| 'prepare')` | What a page of home.foorsa.ma may ask. For sound it posts `foorsa:voice-port` with a `MessagePort` to the top window. |
 | `foorsa-reward/public/voice/*.js` | Every rule: when a call is cleaned, what is given back, when it is switched off. Served by home.foorsa.ma to the CRM and MFC, so the rules change without a new app. |

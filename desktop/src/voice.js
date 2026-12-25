@@ -26,6 +26,9 @@ const MAX_CRASHES = 3;
 const STALLED_MS = 60 * 1000;            // a download that has brought nothing for this long is given up
 const RETRY_MS = 60 * 1000, RETRY_AT_MOST_MS = 30 * 60 * 1000;  // after a failure: a minute, then twice as long each time
 const FAST_ENOUGH = 0.7;                 // the share of live time a call may cost (clean.js decides by the same)
+// A computer that was busy just then (it has only just started, say) looks slower than it is, and people keep Foorsa
+// open for days: one that looks too slow for calls is measured again after these many minutes.
+const AGAIN_MS = [3, 15, 60, 240, 720].map(minutes => minutes * 60 * 1000);
 const MAX_SAMPLES = 16000 * 60 * 15;
 
 function fingerprint(file) {
@@ -37,11 +40,12 @@ function fingerprint(file) {
 
 class Voice {
   /** folder: where the models live. program, runtime: the engine and ONNX Runtime, null where this build has none. */
-  constructor({ folder, program, runtime, fetch, models = MODELS, version = '', idleMs = IDLE_MS, silentMs = SILENT_MS, stalledMs = STALLED_MS, retryMs = RETRY_MS, spawnWith }) {
-    Object.assign(this, { folder, program, runtime, fetch, models, version, idleMs, silentMs, stalledMs, retryMs, spawnWith });
+  constructor({ folder, program, runtime, fetch, models = MODELS, version = '', idleMs = IDLE_MS, silentMs = SILENT_MS, stalledMs = STALLED_MS, retryMs = RETRY_MS, againMs = AGAIN_MS, spawnWith }) {
+    Object.assign(this, { folder, program, runtime, fetch, models, version, idleMs, silentMs, stalledMs, retryMs, againMs, spawnWith });
     this.engine = null; this.starting = null; this.preparing = null; this.checked = false;
     this.crashes = 0; this.failures = 0; this.retryAt = 0; this.problem = ''; this.progress = 0; this.speed = null;
     this.pages = new Set(); this.streams = new Map(); this.next = 1; this.idle = null; this.closed = false; this.known = null;
+    this.measured = 0; this.again = null;
   }
   get possible() { return !!this.program && !!this.runtime && fs.existsSync(this.program) && fs.existsSync(this.runtime); }
   file(model) { return path.join(this.folder, model.file); }
@@ -116,11 +120,18 @@ class Voice {
   async measure() {
     const card = path.join(this.folder, 'speed.json'), key = `${this.version}|${os.arch()}|${(os.cpus()[0] || {}).model || ''}`;
     try { const kept = JSON.parse(fs.readFileSync(card, 'utf8')); if (kept.key === key && kept.speed && kept.speed.b64 > 0) { this.speed = kept.speed; return; } } catch { /* not measured yet */ }
-    const engine = await this.start();
-    this.speed = await engine.speed();
-    // A computer that was busy just then looks slower than it is: only one fast enough for calls is kept, any other
-    // is measured again the next time Foorsa opens.
+    const speed = await (await this.start()).speed();
+    if (!this.speed || speed.b64 < this.speed.b64) this.speed = speed;
+    // Only one fast enough for calls is kept: any other is measured again, today and the next time Foorsa opens.
     if (this.speed.b64 <= FAST_ENOUGH) fs.writeFileSync(card, JSON.stringify({ key, speed: this.speed }));
+    else this.measureIn(this.againMs[this.measured++]);
+  }
+  /** Not while something is being cleaned: measuring takes a few seconds of the engine's time. */
+  measureIn(ms) {
+    clearTimeout(this.again);
+    if (ms === undefined || this.closed) return;
+    this.again = setTimeout(() => { if (this.streams.size) this.measureIn(this.againMs[0]); else this.measure().catch(() => { /* as slow as it was */ }); }, ms);
+    this.again.unref?.();
   }
 
   // ---- the engine ----------------------------------------------------------------------------
@@ -224,7 +235,7 @@ class Voice {
     for (const own of page.ids.values()) { this.streams.delete(own); if (this.engine) this.engine.send('X', own); }
     page.ids.clear();
   }
-  close() { this.closed = true; clearTimeout(this.idle); clearInterval(this.watch); if (this.engine) this.engine.stop('Foorsa is closing'); }
+  close() { this.closed = true; clearTimeout(this.idle); clearTimeout(this.again); clearInterval(this.watch); if (this.engine) this.engine.stop('Foorsa is closing'); }
 }
 
 module.exports = { Voice, MODELS };

@@ -146,6 +146,8 @@ function judge(what, before, after, from, least) {
   line(get('app').bridge === 'function', 'the page and the app know each other', get('app').version);
   line(ready.state === 'ready', 'the models arrived and the program is ready', ready.problem || `${MODELS.length} files`);
   const speed = ready.speed || {}, pace = get('status').pace;
+  // Not much faster than a call: it may have to rest in one, and a voice note may go as it was recorded.
+  const slow = speed.b64 > 0.5;
   /** When half, and when nearly all, of the cleaned sound of a call was back. */
   const back = ({ ages, delay } = {}) => {
     const all = (ages || []).reduce((a, b) => a + b, 0);
@@ -156,12 +158,12 @@ function judge(what, before, after, from, least) {
   if (speed.b40) console.log(`       one second of a call takes ${Math.round(speed.b40 * 1000)} ms in short steps, ${Math.round(speed.b64 * 1000)} ms in longer ones: ${pace ? `calls go out ${pace.delay * 8} ms later` : 'too slow for calls, voice notes only'}`);
   line(note.cleaned === true, 'a voice note comes back clean', `${note.ms} ms for 9 s`);
   if (saved.has('note')) judge('voice note', soundOf(MICROPHONE), saved.get('note'), null, 20);
-  line(recorded.cleaned === true, 'a voice note recorded here comes back clean', `${recorded.mime}, listened to ${recorded.early} of ${recorded.heard} times while it was recorded, ${recorded.waited} ms after it ended`);
+  line(recorded.cleaned === true || (slow && recorded.waited > 4500), recorded.cleaned ? 'a voice note recorded here comes back clean' : 'a voice note recorded here is not ready in time and goes as it is', `${recorded.mime}, listened to ${recorded.early} of ${recorded.heard} times while it was recorded, ${recorded.waited} ms after it ended`);
   if (saved.has('recorded')) judge('recorded note', saved.get('recorded-before'), saved.get('recorded'), null, 15);
   if (pace) {
     for (const [name, soonest] of [['first call', 25000], ['second call', 8000]]) {
       const one = get(name), file = name.replace(' ', '-'), on = one.on;
-      line(one.cleaned === true && on !== null && on < soonest && one.events.length <= 3, `${name}: cleaned`, `after ${(on / 1000).toFixed(1)} s ${JSON.stringify(one.events)}`);
+      line(one.cleaned === true && on !== null && on < soonest && (one.events.length <= 3 || (slow && !one.events.some(e => e[1] === 'off'))), `${name}: cleaned`, `after ${(on / 1000).toFixed(1)} s ${JSON.stringify(one.events)}`);
       back(one.back);
       if (saved.has(`${file}-far`) && on) judge(name, saved.get(`${file}-mic`), saved.get(`${file}-far`), Math.round(on / 10) + 100, 12);
     }

@@ -98,6 +98,33 @@ test('a computer busy just then is measured again the next time, not marked slow
   later.close();
 });
 
+const measures = w => w.engines.reduce((n, e) => n + e.got.filter(([kind]) => kind === 'B').length, 0);
+test('and while Foorsa stays open: after a while, a few times, never during a call, and the best counts', async () => {
+  const w = world({ speed: { b40: 1.4, b64: 1.2 } }), voice = await ready(w, { againMs: [30, 30, 30] });
+  assert.equal(measures(w), 1);
+  w.speed = { b40: 1.9, b64: 1.7 };                        // busier still
+  await until(() => measures(w) === 2);
+  assert.equal(voice.state().speed.b64, 1.2);
+  assert.equal(fs.existsSync(path.join(voice.folder, 'speed.json')), false);
+  const page = joined(voice);
+  page.say({ kind: 'O', id: 1, hops: 8, samples: silence(48000) });
+  await until(() => page.of('o').length === 1);
+  w.speed = { b40: 0.2, b64: 0.15 };
+  await new Promise(r => { setTimeout(r, 120); });
+  assert.equal(measures(w), 2);
+  page.say({ kind: 'X', id: 1 });
+  await until(() => voice.state().speed.b64 === 0.15);
+  await until(() => fs.existsSync(path.join(voice.folder, 'speed.json')));
+  await new Promise(r => { setTimeout(r, 120); });
+  assert.equal(measures(w), 3);                            // fast enough: that was the last
+  voice.close();
+
+  const slow = world({ speed: { b40: 1.4, b64: 1.2 } }), other = await ready(slow, { againMs: [10, 10] });
+  await new Promise(r => { setTimeout(r, 200); });
+  assert.equal(measures(slow), 3);                         // a computer that is slow is let be
+  other.close();
+});
+
 for (const [what, answer] of Object.entries({
   'refused': () => new Response('no', { status: 403 }),
   'answered with a page of the network': () => new Response('<html>please sign in to the Wi-Fi</html>'),
