@@ -37,6 +37,8 @@ async function one(arch) {
     extendInfo: {
       NSLocationUsageDescription: 'Foorsa uses this Mac’s location when a feature needs it.',
       NSLocationWhenInUseUsageDescription: 'Foorsa uses this Mac’s location when a feature needs it.',
+      // macOS 15 and later ask before a call may reach an address in the office itself.
+      NSLocalNetworkUsageDescription: 'Foorsa connects calls through the office’s phone system.',
       LSMinimumSystemVersion: '12.0',
       NSHumanReadableCopyright: '© 2026 Foorsa',
       // Foorsa uses only the system's HTTPS: no export compliance documents (App Store Connect asks otherwise).

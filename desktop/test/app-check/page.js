@@ -40,7 +40,7 @@ async function microphone(audio) {
   return out.stream;
 }
 
-/** A call from this page to itself: the far end is what a client hears. */
+/** A call from this page to itself: the far end is what a client hears. Without voices, nothing is cleaned. */
 async function call(voices, mutes, audio) {
   const stream = await microphone(audio), plain = stream.getAudioTracks()[0], a = new RTCPeerConnection(), b = new RTCPeerConnection();
   a.onicecandidate = e => { if (e.candidate) b.addIceCandidate(e.candidate); };
@@ -57,7 +57,7 @@ async function call(voices, mutes, audio) {
   const from = performance.now(), at = () => Math.round(performance.now() - from), events = [];
   const mic = listen(plain, context);
   far.restart();
-  const cleaning = await voices.cleanCall(sender, { mutes, onState: (state, reason) => events.push([at(), state, reason]) });
+  const cleaning = await voices?.cleanCall(sender, { mutes, onState: (state, reason) => events.push([at(), state, reason]) });
   return { plain, sender, events, mic, far, cleaning, at, context, on: () => events.find(e => e[1] === 'on')?.[0] ?? null, off: () => events.find(e => e[1] === 'off') ?? null,
     async until(test, ms) { for (let t = 0; t < ms && !test(); t += 100) await wait(100); return !!test(); },
     close() { a.close(); b.close(); setTimeout(() => context.close(), 200); } };
@@ -109,6 +109,12 @@ async function run() {
     await say('recorded note', { cleaned: !!note.result, mime: note.mime, heard: note.heard, early: note.early, waited: note.waited });
   }
 
+  {                                                       // whether a call carries sound at all: a Mac's sandbox once let none through
+    const one = await call(null);
+    await one.until(() => one.far.lately(3) > -45, 20000);
+    await say('plain call', { far: one.far.lately(3) });
+    one.plain.stop(); one.close(); await wait(300);
+  }
   if (!pace) { await say('done', { calls: false }); return; }
   // The first call learns the voice; the second starts from it.
   for (const [name, mutes, seconds] of [['first call', 'microphone', 45], ['second call', 'sender', 40]]) {

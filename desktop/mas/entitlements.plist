@@ -9,6 +9,8 @@
   <array><string>G865J7CMBG.ma.foorsa.home.desktop</string></array>
   <!-- home.foorsa.ma, MFC and the office phone. -->
   <key>com.apple.security.network.client</key><true/>
+  <!-- The sound of a call comes over UDP. Without this the sandbox opens no port for it and a call stays silent. -->
+  <key>com.apple.security.network.server</key><true/>
   <!-- Calls: camera and microphone. -->
   <key>com.apple.security.device.camera</key><true/>
   <key>com.apple.security.device.audio-input</key><true/>

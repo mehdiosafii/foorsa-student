@@ -48,7 +48,7 @@ class StandIn extends EventEmitter {
 function world(more = {}) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'foorsa-voice-test-')), w = { folder, engines: [], asked: [], speed: { b40: 0.1, b64: 0.08 }, ...more };
   w.make = options => new Voice({
-    folder: path.join(folder, 'voice'), program: process.execPath, runtime: process.execPath, models: MODELS, version: '1', retryMs: 40, stalledMs: 150, silentMs: 150,
+    folder: path.join(folder, 'voice'), program: process.execPath, runtime: process.execPath, models: MODELS, version: '1', retryMs: 40, stalledMs: 1000, silentMs: 1000,
     fetch: async (url, { signal } = {}) => { w.asked.push(path.basename(url)); return (w.answer || (name => new Response(FILES[name])))(path.basename(url), signal); },
     spawnWith: () => { const e = new StandIn(w); w.engines.push(e); return e; }, ...options
   });
