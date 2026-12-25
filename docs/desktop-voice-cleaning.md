@@ -33,6 +33,9 @@ What it is made of and under which licences: [`desktop/voice/NOTICE.md`](../desk
   TestFlight workflow does both.
 - Windows: `desktop\voice\build-windows.ps1 <outDir>`, then `desktop\win\make-installer.ps1 <that folder, named voice> <outDir>`.
   The installer is not signed.
+- **Raising the version on main releases it to the Windows laptops** (`.github/workflows/desktop-release.yml`): the
+  installer is made and checked there, then offered at <https://home.foorsa.ma/desktop> and to every Foorsa already
+  installed, which updates itself. A version that is out is never replaced: a fix is a new version.
 
 ## Checking it
 

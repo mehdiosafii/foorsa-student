@@ -1,0 +1,105 @@
+# The Foorsa desktop app for the team's Windows laptops, from main to every laptop.
+#
+# Raising the version in desktop/package.json (and VERSION in desktop/src/main.js) on main releases it: the installer is
+# made on a clean Windows, scanned, installed, installed over a running Foorsa and removed again, then sent to Foorsa's
+# download space. Every Foorsa already on a laptop finds it there by itself (desktop/src/updater.js); the others get it at
+# https://home.foorsa.ma/desktop. A version that is out already is left alone, whatever changed since.
+#
+# No secret: the CRM (foorsa-reward, server/routes/app-release.routes.ts) knows this workflow on main by the GitHub
+# identity token of its run, as it does google-play.yml for the Android download. Macs get theirs from desktop-testflight.yml.
+name: Foorsa desktop release
+
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', .github/workflows/desktop-release.yml, scripts/publish_desktop_download.py]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - id: version
+        run: |
+          set -euo pipefail
+          here=$(jq -er .version desktop/package.json)
+          grep -q "const VERSION = '$here'" desktop/src/main.js || { echo "::error::desktop/src/main.js does not say $here"; exit 1; }
+          # Nothing there yet is no error: the first release makes the file.
+          out=$(curl -fsS --retry 2 https://home.foorsa.ma/downloads/desktop/latest.json 2>/dev/null | jq -r .version || true)
+          echo "main has $here, the laptops are offered ${out:-nothing}"
+          if [ "$here" = "$out" ]; then echo 'release=false' >> "$GITHUB_OUTPUT"; else echo 'release=true' >> "$GITHUB_OUTPUT"; fi
+
+  installer:
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+      - name: Build the voice program
+        run: ./desktop/voice/build-windows.ps1 "$env:RUNNER_TEMP\voice"
+      - name: The app's own tests
+        run: node --test desktop/test/voice.test.js
+      - name: Make the installer
+        run: ./desktop/win/make-installer.ps1 "$env:RUNNER_TEMP\voice" "$env:RUNNER_TEMP\setup"
+      - name: Windows' own virus scanner
+        run: |
+          $scan = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe", "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
+          if (-not $scan) { '::warning::No Defender on this runner: the installer was not scanned'; exit 0 }
+          & $scan.FullName -SignatureUpdate | Select-Object -Last 2
+          & $scan.FullName -Scan -ScanType 3 -File (Get-Item "$env:RUNNER_TEMP\setup\*.exe").FullName -DisableRemediation
+          if ($LASTEXITCODE -eq 2) { throw 'Defender found something in the installer' }
+          exit 0
+      - name: Install it
+        run: ./desktop/test/installer-check.ps1 install "$env:RUNNER_TEMP\setup"
+      - name: Voice cleaning in the installed app
+        run: node desktop/test/app-check/check.cjs --app "$env:LOCALAPPDATA\Programs\Foorsa\Foorsa.exe" --data "$env:APPDATA\foorsa-desktop"
+      - name: Install over it while it runs, then remove it
+        run: ./desktop/test/installer-check.ps1 rest "$env:RUNNER_TEMP\setup"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: foorsa-windows-installer
+          path: ${{ runner.temp }}/setup/*.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+  publish:
+    needs: installer
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: foorsa-windows-installer
+          path: ${{ runner.temp }}/setup
+      - name: Offer it to the team
+        run: python3 scripts/publish_desktop_download.py "$RUNNER_TEMP/setup"
