@@ -29,6 +29,10 @@ iPhone touch fix (`lib/src/web_view_touch.dart`, a copy of the student app's: ch
     exports) are saved to the app's Downloads folder and opened; `window.print` prints the page.
 - `FoorsaShellTheme`: the status bar follows the CRM's header colour.
 - Camera, microphone and location for Foorsa pages only (calls, scans, attendance).
+  - `getCallToken`, `callState` (iPhone, 1.0.9): team calls ring on the phone's own call screen, locked or
+    closed (`ios/Runner/StaffCalls.swift`, PushKit and CallKit). The whole call is held in Swift, because the
+    page does not run on a locked phone; the page asks `callState` so that it does not ring as well.
+- Colleagues and clients sound different: `team_message.wav` for the team (Android: its own channel).
 - A notification tap opens its route in the app.
 - Offline and crashed-web-view screens recover by themselves.
 

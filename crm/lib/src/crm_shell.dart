@@ -550,6 +550,10 @@ class _WebPaneState extends State<_WebPane> with WidgetsBindingObserver {
         return {'ok': true};
       case 'getPushToken':
         return {'token': await CrmPush.instance.token()};
+      case 'getCallToken':
+        return {'token': await CrmPush.instance.callToken()};
+      case 'callState':
+        return await CrmPush.instance.callState();
       case 'signInInBrowser':
         if (_signingIn) return {'ok': false, 'reason': 'busy'};
         _signingIn = true;

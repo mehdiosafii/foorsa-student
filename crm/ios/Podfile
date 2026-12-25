@@ -31,6 +31,8 @@ target 'Runner' do
   use_modular_headers!
 
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+  # The sound of a team call answered on the phone's own call screen (Runner/StaffCalls.swift).
+  pod 'WebRTC-SDK', '150.7871.04'
   target 'RunnerTests' do
     inherit! :search_paths
   end
