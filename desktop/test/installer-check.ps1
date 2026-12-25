@@ -29,6 +29,11 @@ if ($Part -eq 'install') {
   Installed
   Line (Test-Path $desktop) 'it is on the desktop'
 } else {
+  # What setup has to replace while it is in use, a few bytes longer as an older version would be: Windows runs it all the same.
+  $inUse = 'foorsa-voice.exe', 'onnxruntime.dll' | ForEach-Object { "$folder\resources\voice\$_" }
+  $right = ($inUse | Get-FileHash).Hash -join ' '
+  foreach ($file in $inUse) { $f = [IO.File]::Open($file, 'Append'); $f.Write([byte[]](1..16), 0, 16); $f.Close() }
+  Line ((($inUse | Get-FileHash).Hash -join ' ') -ne $right) 'an older voice program is there'
   # A Foorsa that is open, and its voice program working for a call. No network: it only has to be open.
   Remove-Item $desktop -ErrorAction SilentlyContinue
   New-Item -ItemType Directory -Force $data | Out-Null
@@ -40,10 +45,9 @@ if ($Part -eq 'install') {
   Start-Sleep 12
   Line ([bool](Get-Process Foorsa -ErrorAction SilentlyContinue)) 'Foorsa is open'
   Line (-not $voice.HasExited) 'its voice program is running'
-  $before = (Get-Item "$folder\resources\voice\onnxruntime.dll").CreationTime
   Run-Setup
   Line (-not (Get-Process Foorsa, foorsa-voice -ErrorAction SilentlyContinue)) 'setup closed them both'
-  Line ((Get-Item "$folder\resources\voice\onnxruntime.dll").CreationTime -gt $before) 'the voice files are new ones'
+  Line ((($inUse | Get-FileHash).Hash -join ' ') -eq $right) 'the voice program is the new one'
   Installed
   Line (-not (Test-Path $desktop)) 'a desktop shortcut that was thrown away stays away'
 

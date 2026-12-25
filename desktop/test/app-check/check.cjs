@@ -114,7 +114,9 @@ function heard(before, after, from = 0) {
 }
 function judge(what, before, after, from, least) {
   const r = heard(levels(before), levels(after), from), pc = v => `${(v * 100).toFixed(1)}%`;
-  line(r.sure > 0.6 && r.of[0] > 60 && r.of[1] > 60 && r.lost < 1.5 && r.words < 0.06, `${what}: the person is there`, `${r.lost.toFixed(1)} dB quieter, ${pc(r.words)} of their words lost${from === null ? '' : `, ${r.lateMs} ms later`}`);
+  // A microphone that heard nothing, or something else, measures as nonsense: say that instead.
+  if (r.sure <= 0.6 || r.of[0] <= 60 || r.of[1] <= 60) return line(false, `${what}: the microphone heard the clip`, `${before.length} samples, ${Math.round(Math.max(...levels(before)))} dB at most, alike ${r.sure.toFixed(2)}, ${r.of.join(' and ')} moments to compare`);
+  line(r.lost < 1.5 && r.words < 0.06, `${what}: the person is there`, `${r.lost.toFixed(1)} dB quieter, ${pc(r.words)} of their words lost${from === null ? '' : `, ${r.lateMs} ms later`}`);
   line(r.down > least, `${what}: the colleague is not`, `${r.down.toFixed(0)} dB down, still heard ${pc(r.still)} of the time`);
 }
 

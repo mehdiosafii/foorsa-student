@@ -52,7 +52,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/dev"
           cp "$RUNNER_TEMP/voice/Foorsa Voice" "$RUNNER_TEMP/dev/foorsa-voice"
           cp "$RUNNER_TEMP/voice/libonnxruntime.1.23.2.dylib" "$RUNNER_TEMP/dev/runtime"
-          node desktop/test/app-check/check.cjs --app desktop/test/app-check/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron --voice "$RUNNER_TEMP/dev"
+          node desktop/test/app-check/check.cjs --app desktop/test/app-check/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron --voice "$RUNNER_TEMP/dev" --mic page
 
       - name: Package the app as TestFlight gets it
         if: '!cancelled()'
