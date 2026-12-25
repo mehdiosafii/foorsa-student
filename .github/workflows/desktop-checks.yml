@@ -24,7 +24,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [xcode-27, macos-15, macos-26-intel]
+        # An Apple Mac and an Intel one. Not xcode-27: there are few of those, and the upload to TestFlight needs one.
+        os: [macos-15, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:

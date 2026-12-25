@@ -23,6 +23,9 @@ What it is made of and under which licences: [`desktop/voice/NOTICE.md`](../desk
   download that does not arrive, a program that dies in the middle of a call: the plain microphone goes out.
 - **A page released today meets the apps already installed.** New message kinds are added, the ones there keep their meaning.
 - The program is never told whose voice it is, and the app never writes a voice to the disk.
+- **The Mac app keeps `com.apple.security.network.server`** (`desktop/mas/entitlements.plist`). The sound of a call comes
+  over UDP, and without that line the App Store's sandbox opens no port for it: in the check every call was silent,
+  cleaned or not. It was missing until 1.5.0, and nothing else in the app shows it.
 
 ## Building it
 
@@ -39,7 +42,9 @@ that touches the app:
 - `node --test desktop/test/*.test.js`: the app's side, with a stand-in for the program.
 - `node desktop/test/engine-check.cjs <program> <ONNX Runtime>`: the real program with the real models. It is compared with
   what it gave where it was measured, then everything is done to it that should not be.
-- `node desktop/test/app-check/check.cjs`: the real app. Two calls, two voice notes, mute, hanging up, and the program
+- `node desktop/test/app-check/check.cjs`: the real app, on a Mac also in the App Store's sandbox. A plain call first, to
+  see that calls carry sound there at all, then two cleaned calls, two voice notes, mute, hanging up, and the program
   killed in the middle of a call, with a microphone that plays `desktop/test/two-voices.wav`. It measures what the other
-  end heard. The pages' files come from home.foorsa.ma, so a change there is released first.
+  end heard. The pages' files come from home.foorsa.ma, so a change there is released first. On a computer too slow for
+  calls it checks that the plain microphone went on instead.
 - `desktop\test\installer-check.ps1`: the installer. Do not run it on a computer where somebody uses Foorsa.
