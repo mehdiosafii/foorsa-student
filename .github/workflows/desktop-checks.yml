@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-26-intel]
+        os: [xcode-27, macos-26-intel]      # an Apple Mac like the one that builds for TestFlight, and an Intel one
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
