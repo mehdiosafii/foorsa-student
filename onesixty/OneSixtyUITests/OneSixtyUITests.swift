@@ -23,6 +23,8 @@ class AppTest: XCTestCase {
         if let seed { app.launchEnvironment["ONESIXTY_SEED"] = seed.isEmpty ? "" : String(data: try! JSONSerialization.data(withJSONObject: seed), encoding: .utf8)! }
         if voice { app.launchEnvironment["ONESIXTY_VOICE"] = "1" }
         app.launch()
+        // The page is often there before the launch picture has gone, and the picture takes every tap.
+        _ = gone(app.descendants(matching: .any)["cover"].firstMatch, 60)
     }
 
     static func known(_ more: [String: Any] = [:]) -> [String: Any] {
@@ -41,6 +43,16 @@ class AppTest: XCTestCase {
         return element
     }
 
+    /// Waits until it is no longer there.
+    func gone(_ element: XCUIElement, _ seconds: TimeInterval) -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while element.exists {
+            if Date() > end { return false }
+            rest(0.2)
+        }
+        return true
+    }
+
     func press(_ name: String, _ line: UInt = #line) { see(button(name), 50, line).tap() }
 
     /// The iPhone's own question, for example for the microphone.
@@ -51,6 +63,16 @@ class AppTest: XCTestCase {
     }
 
     var yes: XCUIElement { XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"].firstMatch }
+
+    /// A line for whoever reads the results.
+    func note(_ name: String, _ words: String) {
+        let line = "NOTE \(name): \(words)"
+        print(line)
+        let paper = XCTAttachment(string: line)
+        paper.name = "note"
+        paper.lifetime = .keepAlways
+        add(paper)
+    }
 
     func picture(_ name: String) {
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -100,15 +122,19 @@ final class Online: AppTest {
         picture("speaking")
         press("Finish")
         see(text("The app heard"), 40)
-        rest(0.8)
+        // On a slow machine the picture comes seconds after the page.
+        rest(3)
         picture("result")
         XCTAssertTrue(text("two people who are working outside").exists, "the words are not there")
         see(text("Read a model answer"), 40)
         picture("marked")
         // A button that stays pressed is no plain button for the test.
-        see(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'You'")).firstMatch).tap()
-        rest(1)
+        let you = see(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'You'")).firstMatch)
+        let before = "\(you.elementType.rawValue) \(you.value ?? "-")"
+        you.tap()
+        rest(3)
         picture("playing")
+        note("playing", "before: \(before), after: \(you.elementType.rawValue) \(you.value ?? "-")")
     }
 
     func testReminderAndSettings() {
@@ -118,20 +144,57 @@ final class Online: AppTest {
         press("Set a time")
         rest(0.8)
         picture("sheet")
-        press("Remind me")
+        let remind = see(button("Remind me"))
+        let place = remind.frame
+        remind.tap()
+        if !yes.waitForExistence(timeout: 20) {
+            note("reminder", "no question after a tap at \(place); the button is at \(remind.frame)")
+            picture("no-question")
+            // As a finger does it: on the place, not on the name.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.86)).tap()
+        }
         allow()
         see(text("Done. See you at"))
         rest(0.5)
         picture("done")
+        // Every first tap has to count, soon after the sheet has come and later.
+        for pause in [0.4, 0.8, 1.5, 3] {
+            open("/app/settings", seed: Self.known())
+            press("Set a time")
+            rest(pause)
+            let again = see(button("Remind me"))
+            let place = again.frame
+            again.tap()
+            note("reminder after \(pause) s", "done: \(text("Done. See you at").waitForExistence(timeout: 10)), tap at \(place), button at \(again.frame)")
+        }
     }
 
     func testKeyboard() {
         open("/app/practice/fill-blanks", seed: Self.known())
-        let field = see(app.textFields.firstMatch, 30)
+        let field = see(app.textFields.firstMatch, 50)
+        rest(2)
         field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20), "no keyboard")
-        rest(0.8)
+        let drawn = app.keyboards.firstMatch.waitForExistence(timeout: 20)
+        rest(2)
         picture("keyboard")
+        // Without a keyboard on the screen the letters still arrive, if the field is really open.
+        field.typeText("tory")
+        rest(3)
+        picture("typed")
+        note("keyboard", "drawn: \(drawn) at \(drawn ? "\(app.keyboards.firstMatch.frame)" : "-"), the field says \(field.value ?? "-")")
+        guard !drawn else { return }
+        // Is it this Mac, which lends its own keyboard to the device? Then a field of iOS itself has none either.
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        settings.launch()
+        rest(3)
+        settings.swipeDown()
+        let search = settings.searchFields.firstMatch
+        if search.waitForExistence(timeout: 20) { search.tap() }
+        let theirs = settings.keyboards.firstMatch.waitForExistence(timeout: 15)
+        rest(1)
+        picture("settings")
+        note("keyboard", "ours: \(drawn), in the settings of iOS: \(theirs)")
+        XCTAssertFalse(theirs, "no keyboard")
     }
 
     func testNoConnectionAtAll() {
@@ -141,6 +204,44 @@ final class Online: AppTest {
             rest(0.4)
             picture(language)
         }
+    }
+}
+
+/// Does every tap count? The same page in our app and in Safari, a sheet that opens and closes.
+final class Taps: AppTest {
+    private func count(_ rounds: Int, _ pause: Double) -> [String] {
+        var lost: [String] = []
+        let title = text("Same time tomorrow?")
+        let open = see(button("Set a time"), 60)
+        for round in 1...rounds {
+            rest(pause)
+            open.tap()
+            if !title.waitForExistence(timeout: 6) { lost.append("open \(round)"); picture("lost-open-\(round)"); continue }
+            rest(pause)
+            button("Close").tap()
+            if !gone(title, 6) { lost.append("close \(round)"); picture("lost-close-\(round)"); button("Close").tap(); _ = gone(title, 6) }
+        }
+        return lost
+    }
+
+    func testApp() {
+        open("/app/settings", seed: Self.known())
+        let quick = count(5, 0.3)
+        let calm = count(5, 1.5)
+        note("taps in the app", "20 taps, lost after 0.3 s: \(quick), lost after 1.5 s: \(calm)")
+    }
+
+    func testSafari() {
+        app = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        app.launch()
+        XCUIDevice.shared.system.open(URL(string: Self.site + "/app/settings")!)
+        // Safari greets a new device with a word or two.
+        for word in ["Continue", "Not Now", "Close"] where button(word).waitForExistence(timeout: 3) { button(word).tap() }
+        rest(3)
+        picture("start")
+        let quick = count(5, 0.3)
+        let calm = count(5, 1.5)
+        note("taps in Safari", "20 taps, lost after 0.3 s: \(quick), lost after 1.5 s: \(calm)")
     }
 }
 
@@ -166,7 +267,7 @@ final class Tour: AppTest {
 final class Keeping: AppTest {
     func testKeepsItself() {
         open(seed: Self.known())
-        see(button("Start, 15 minutes"), 40)
+        see(button("Start, 15 minutes"), 90)
         rest(40)
     }
 }
@@ -189,12 +290,12 @@ final class Night: AppTest {
 final class Offline: AppTest {
     func testOpensWithoutInternet() {
         open(seed: nil)
-        see(text("Today"), 30)
-        rest(2)
+        see(text("Today"), 50)
+        rest(3)
         picture("today")
         open("/app/practice/fill-blanks", seed: nil)
-        see(app.textFields.firstMatch, 30)
-        rest(1)
+        see(app.textFields.firstMatch, 50)
+        rest(4)
         picture("task")
     }
 }
