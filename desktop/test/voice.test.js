@@ -137,24 +137,31 @@ for (const [what, answer] of Object.entries({
   'no internet': () => { throw new TypeError('net::ERR_INTERNET_DISCONNECTED'); }
 })) {
   test(`a download ${what}: nothing is kept, and it is not asked for again at once`, async () => {
-    const w = world({ answer }), voice = w.make({ retryMs: 200 });
+    const w = world({ answer }), voice = w.make({ retryMs: 60000 }), minutes = () => Math.round((voice.retryAt - Date.now()) / 60000);
     const state = await voice.prepare();
     assert.equal(state.state, 'needed'); assert.ok(state.problem);
     assert.deepEqual(fs.readdirSync(voice.folder), []);
     for (let i = 0; i < 20; i++) await voice.prepare();      // the phone asks every 3 s while its panel is open
-    assert.equal(w.asked.length, 1);
-    await new Promise(r => { setTimeout(r, 250); });
+    assert.deepEqual([w.asked.length, minutes()], [1, 1]);
+    voice.retryAt = 0;                                    // a minute later
     await voice.prepare();
-    assert.equal(w.asked.length, 2);
-    await new Promise(r => { setTimeout(r, 150); });
-    await voice.prepare();
-    assert.equal(w.asked.length, 2);                      // the second time it waits twice as long
-    w.answer = null;
-    await new Promise(r => { setTimeout(r, 350); });
+    assert.deepEqual([w.asked.length, minutes()], [2, 2]);  // the second time it waits twice as long
+    voice.retryAt = 0; w.answer = null;
     assert.equal((await voice.prepare()).state, 'ready');
     voice.close();
   });
 }
+
+test('on a slow disk nothing of a failed download is left behind either', async t => {
+  const { open } = fs;
+  t.after(() => { fs.open = open; });
+  fs.open = (...args) => { setTimeout(() => open(...args), 60); };   // the file appears after the download has failed
+  const w = world({ answer: name => new Response(Buffer.concat([FILES[name], FILES[name]])) }), voice = w.make();
+  assert.equal((await voice.prepare()).problem, 'the download is not the right file');
+  await new Promise(r => { setTimeout(r, 120); });
+  assert.deepEqual(fs.readdirSync(voice.folder), []);
+  voice.close();
+});
 
 test('a folder that cannot be written to is a problem to report, not the end of the app', async () => {
   const w = world();

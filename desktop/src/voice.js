@@ -88,7 +88,7 @@ class Voice {
         const giveUp = new AbortController(), { signal } = giveUp;
         const stopped = new Promise((_, reject) => { signal.addEventListener('abort', () => reject(signal.reason), { once: true }); });
         stopped.catch(() => {});
-        let timer = null;
+        let timer = null, into = null;
         const alive = () => { clearTimeout(timer); timer = setTimeout(() => giveUp.abort(new Error('the download stopped')), this.stalledMs); };
         try {
           alive();
@@ -104,11 +104,13 @@ class Voice {
               yield chunk;
             }
           };
-          await Promise.race([pipeline(arriving(this), fs.createWriteStream(part), { signal }), stopped]);
+          into = fs.createWriteStream(part);
+          await Promise.race([pipeline(arriving(this), into, { signal }), stopped]);
           if (!(await whole(part))) throw new Error('the download did not arrive whole');
           fs.renameSync(part, file);
         } catch (error) {
           giveUp.abort(error);
+          if (into && !into.closed) await new Promise(resolve => { into.once('close', resolve); into.destroy(); });
           try { fs.rmSync(part, { force: true }); } catch { /* still being let go of: the next try starts with it */ }
           throw signal.reason;
         } finally { clearTimeout(timer); }

@@ -43,8 +43,9 @@ async function microphone(audio) {
 /** A call from this page to itself: the far end is what a client hears. Without voices, nothing is cleaned. */
 async function call(voices, mutes, audio) {
   const stream = await microphone(audio), plain = stream.getAudioTracks()[0], a = new RTCPeerConnection(), b = new RTCPeerConnection();
-  a.onicecandidate = e => { if (e.candidate) b.addIceCandidate(e.candidate); };
-  b.onicecandidate = e => { if (e.candidate) a.addIceCandidate(e.candidate); };
+  // Both ends are this computer. It is given as a name that not every Mac looks up, as long as no real microphone is on.
+  const near = to => ({ candidate: c }) => { if (c) to.addIceCandidate({ ...c.toJSON(), candidate: c.candidate.replace(/\S+\.local\b/, '127.0.0.1') }); };
+  a.onicecandidate = near(b); b.onicecandidate = near(a);
   let far;
   const arrived = new Promise(resolve => { b.ontrack = e => { far = received(e.receiver); resolve(e.track); }; });
   const sender = a.addTrack(plain, stream);
