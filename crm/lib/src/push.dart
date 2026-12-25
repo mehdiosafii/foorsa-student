@@ -52,6 +52,32 @@ class CrmPush {
     }
   }
 
+  /// The iPhone's calling token: team calls then ring on the phone's own call
+  /// screen (ios/Runner/StaffCalls.swift). Null on Android.
+  Future<String?> callToken() async {
+    if (!Platform.isIOS) return null;
+    try {
+      return await _channel.invokeMethod<String>('getCallToken');
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  /// The team call the phone itself is ringing for, or talking on.
+  Future<Map<String, dynamic>> callState() async {
+    if (!Platform.isIOS) return const {'callId': null, 'state': 'none'};
+    try {
+      final state = await _channel.invokeMapMethod<String, dynamic>('callState');
+      return state ?? const {'callId': null, 'state': 'none'};
+    } on PlatformException {
+      return const {'callId': null, 'state': 'none'};
+    } on MissingPluginException {
+      return const {'callId': null, 'state': 'none'};
+    }
+  }
+
   /// The token the CRM registers, after asking for permission to notify.
   /// Null when the phone said no, or push is not set up in this build.
   Future<String?> token() async {

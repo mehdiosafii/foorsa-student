@@ -10,6 +10,7 @@ import UserNotifications
   ) -> Bool {
     UNUserNotificationCenter.current().delegate = self
     NotificationReply.registerCategories()
+    StaffCalls.shared.start()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -153,6 +154,10 @@ final class PushBridge: NSObject {
       pendingRoute = nil
     case "getToken":
       requestToken(result)
+    case "getCallToken":
+      StaffCalls.shared.requestToken { result($0) }
+    case "callState":
+      result(StaffCalls.shared.state)
     default:
       result(FlutterMethodNotImplemented)
     }

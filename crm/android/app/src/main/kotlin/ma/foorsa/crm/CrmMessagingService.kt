@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -24,6 +26,7 @@ class CrmMessagingService : FirebaseMessagingService() {
     companion object {
         const val EXTRA_ROUTE = "foorsa_crm_route"
         private const val CHANNEL_MESSAGES = "crm_messages"
+        private const val CHANNEL_TEAM = "crm_team"
         private const val CHANNEL_CALLS = "crm_calls"
     }
 
@@ -34,7 +37,9 @@ class CrmMessagingService : FirebaseMessagingService() {
         val isCall = data["type"] == "call"
         val route = data["route"]?.takeIf { it.startsWith("/") } ?: "/"
         val replyKey = data["replyKey"]?.takeIf { !isCall && data["category"] == "CHAT_MESSAGE" && it.isNotBlank() }
-        show(this, title, body, isCall, route, data["tag"] ?: data["route"] ?: title, replyKey)
+        // Colleagues and clients are told apart: a line of their own, and a sound for the team.
+        val team = data["audience"] == "team"
+        show(this, title, body, isCall, route, data["tag"] ?: data["route"] ?: title, replyKey, team, data["subtitle"])
     }
 
     override fun onNewToken(token: String) {
@@ -50,6 +55,8 @@ class CrmMessagingService : FirebaseMessagingService() {
         route: String,
         tag: String,
         replyKey: String? = null,
+        team: Boolean = false,
+        subtitle: String? = null,
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -65,9 +72,10 @@ class CrmMessagingService : FirebaseMessagingService() {
             open,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val builder = NotificationCompat.Builder(context, if (isCall) CHANNEL_CALLS else CHANNEL_MESSAGES)
+        val builder = NotificationCompat.Builder(context, if (isCall) CHANNEL_CALLS else if (team) CHANNEL_TEAM else CHANNEL_MESSAGES)
             .setSmallIcon(R.mipmap.ic_launcher_foreground)
-            .setColor(0xFF041229.toInt())
+            .setColor(if (team) 0xFFF5B800.toInt() else 0xFF041229.toInt())
+            .setSubText(subtitle?.takeIf { it.isNotBlank() })
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -84,8 +92,17 @@ class CrmMessagingService : FirebaseMessagingService() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Team chat and CRM messages"
+            NotificationChannel(CHANNEL_MESSAGES, "Clients and CRM", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Clients' messages and CRM alerts"
+            }
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_TEAM, "Team chat", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Messages from your colleagues"
+                setSound(
+                    Uri.parse("android.resource://${context.packageName}/${R.raw.team_message}"),
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build(),
+                )
             }
         )
         manager.createNotificationChannel(
