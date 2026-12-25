@@ -804,6 +804,9 @@ class _WebPaneState extends State<_WebPane> with WidgetsBindingObserver {
                   hardwareAcceleration: false,
                   useOnRenderProcessGone: true,
                   offscreenPreRaster: false,
+                  // No previous / next / done bar above the iPhone's keyboard,
+                  // in any field (asked 25 Dec 2026), as in the student app.
+                  disableInputAccessoryView: true,
                   isInspectable: false,
                 ),
                 onWebViewCreated: (controller) {
@@ -909,6 +912,7 @@ class _WindowPage extends StatelessWidget {
           hardwareAcceleration: false,
           useShouldOverrideUrlLoading: true,
           allowFileAccess: false,
+          disableInputAccessoryView: true,
         ),
         shouldOverrideUrlLoading: (controller, action) async {
           final uri = action.request.url;

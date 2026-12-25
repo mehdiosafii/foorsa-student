@@ -4,7 +4,7 @@ publish_to: "none"
 
 # The release: raising this line on main builds the app and sends it to
 # TestFlight and Google Play's internal testing (crm/README.md).
-version: 1.0.9+10
+version: 1.0.10+11
 
 environment:
   sdk: ">=3.4.0 <4.0.0"

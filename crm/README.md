@@ -33,6 +33,7 @@ iPhone touch fix (`lib/src/web_view_touch.dart`, a copy of the student app's: ch
     closed (`ios/Runner/StaffCalls.swift`, PushKit and CallKit). The whole call is held in Swift, because the
     page does not run on a locked phone; the page asks `callState` so that it does not ring as well.
 - Colleagues and clients sound different: `team_message.wav` for the team (Android: its own channel).
+- The iPhone's previous / next / done bar never shows above the keyboard (`disableInputAccessoryView`, 1.0.10).
 - A notification tap opens its route in the app.
 - Offline and crashed-web-view screens recover by themselves.
 
