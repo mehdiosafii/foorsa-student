@@ -152,7 +152,7 @@ struct AchievementsFace: View {
         } else {
           figure(card)
           Spacer(minLength: 6)
-          Bars(bars: card.bars, words: false, look: look).frame(maxHeight: 48)
+          Bars(bars: card.bars, words: false, look: look).frame(maxHeight: 40)
         }
       } else {
         Text("My achievements").font(.system(size: 15, weight: .semibold)).foregroundColor(look.ink)
@@ -173,13 +173,15 @@ struct AchievementsFace: View {
     }
     if let pair = card.pair, let month = card.month {
       Text(month).font(.system(size: 12)).foregroundColor(look.soft).padding(.top, 1)
-      HStack(alignment: .top, spacing: 6) {
+      HStack(alignment: .top, spacing: 4) {
         ForEach(pair.indices, id: \.self) { i in
           VStack(alignment: .leading, spacing: 0) {
-            Text(pair[i].value).font(.system(size: wide ? 32 : 28, weight: .bold).monospacedDigit()).tracking(-0.8).foregroundColor(look.ink)
-            HStack(spacing: 4) {
-              Circle().fill(look.series(i)).frame(width: 7, height: 7).accessibilityHidden(true)
-              Text(pair[i].label).font(.system(size: 11, weight: .medium)).foregroundColor(look.soft)
+            Text(pair[i].value).font(.system(size: wide ? 32 : 26, weight: .bold).monospacedDigit()).tracking(-0.8).foregroundColor(look.ink)
+              .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 3) {
+              Circle().fill(look.series(i)).frame(width: 6, height: 6).accessibilityHidden(true)
+              Text(pair[i].label).font(.system(size: wide ? 11 : 9.8, weight: .medium)).foregroundColor(look.soft)
+                .fixedSize(horizontal: false, vertical: true)
             }
           }
           .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
