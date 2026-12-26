@@ -35,6 +35,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "getToken" -> token(result)
                 "attendanceWidget" -> result.success(AttendanceWidget.store(this, call.arguments as? String))
+                "leaveApp" -> result.success(moveTaskToBack(true))
                 else -> result.notImplemented()
             }
         }

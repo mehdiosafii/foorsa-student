@@ -90,6 +90,18 @@ class CrmPush {
     }
   }
 
+  /// Steps back to the phone's home screen; the app stays open behind. False
+  /// when the phone would not.
+  Future<bool> leaveApp() async {
+    try {
+      return await _channel.invokeMethod<bool>('leaveApp') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   /// The token the CRM registers, after asking for permission to notify.
   /// Null when the phone said no, or push is not set up in this build.
   Future<String?> token() async {
