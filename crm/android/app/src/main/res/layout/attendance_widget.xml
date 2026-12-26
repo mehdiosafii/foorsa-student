@@ -19,7 +19,7 @@
             android:layout_width="26dp"
             android:layout_height="26dp"
             android:contentDescription="@null"
-            android:src="@drawable/launch_mark"
+            android:src="@drawable/widget_mark"
             android:tint="@color/widget_ink"
             tools:ignore="UseAppTint" />
 
