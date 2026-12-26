@@ -4,14 +4,18 @@
     <string name="attendance_widget_description">Your day at a glance, and the next clock-in with one tap.</string>
     <string name="attendance_widget_signed_out">Open Foorsa CRM to sign in</string>
     <string name="achievements_widget_name">My achievements</string>
-    <string name="achievements_widget_description">Your results this month and the months before.</string>
+    <string name="achievements_widget_description">The applicants you recruited and those who succeeded, this month and before.</string>
     <string name="achievements_widget_signed_out">Open Foorsa CRM to see your figures</string>
     <!-- The attendance card's own colours (components/phone/phone.css in foorsa-reward). -->
     <color name="widget_ground">#FFFFFF</color>
     <color name="widget_ink">#14202C</color>
     <color name="widget_quiet">#5F6F7F</color>
     <color name="widget_line">#E1E5E9</color>
-    <color name="widget_bar">#C6CDD4</color>
+    <!-- The dashboard's own two colours: recruited and succeeded; half as strong for the months before. -->
+    <color name="widget_recruited">#2A78D6</color>
+    <color name="widget_recruited_past">#802A78D6</color>
+    <color name="widget_succeeded">#1F9E5A</color>
+    <color name="widget_succeeded_past">#801F9E5A</color>
     <color name="widget_button">#1F4F80</color>
     <color name="widget_on_button">#FFFFFF</color>
     <color name="widget_green">#23A35F</color>

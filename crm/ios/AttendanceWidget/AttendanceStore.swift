@@ -33,6 +33,8 @@ struct Achievements: Codable {
   struct Bar: Codable {
     let label: String
     let value: Double
+    /// Recruited that month, beside the succeeded of `value` (1.0.15).
+    var recruited: Double?
   }
   struct Figure: Codable {
     let label: String
@@ -44,6 +46,9 @@ struct Achievements: Codable {
   let label: String
   let bars: [Bar]
   let figures: [Figure]
+  /// The month and its two figures, recruited then succeeded (1.0.15).
+  var month: String?
+  var pair: [Figure]?
   let route: String
 }
 

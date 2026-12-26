@@ -18,14 +18,15 @@ let days: [AttendanceMoment?] = [
       [Step(label: "Start", time: "20:00", late: false), Step(label: "End", time: nil, late: false)]),
   nil,
 ]
-func card(_ title: String, _ value: String, _ values: [Double], _ figures: [(String, String)]) -> Achievements {
+func card(_ title: String, _ value: String, _ values: [Double], _ recruited: [Double], _ figures: [(String, String)]) -> Achievements {
   Achievements(title: title, value: value, label: "Succeeded in December",
-               bars: zip(["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], values).map { .init(label: $0.0, value: $0.1) },
-               figures: figures.map { .init(label: $0.0, value: $0.1) }, route: "/")
+               bars: ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].indices.map { .init(label: ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][$0], value: values[$0], recruited: recruited[$0]) },
+               figures: figures.map { .init(label: $0.0, value: $0.1) }, route: "/", month: "December",
+               pair: [.init(label: "Recruited", value: String(Int(recruited[5]))), .init(label: "Succeeded", value: value)])
 }
 let cards: [Achievements?] = [
-  card("All applicants", "10", [197, 130, 40, 22, 3, 10], [("Applicants", "1 509"), ("In progress", "612"), ("Succeeded", "704")]),
-  card("My achievements", "12", [6, 9, 7, 11, 8, 12], [("Applicants", "86"), ("In progress", "41"), ("Succeeded", "32")]),
+  card("All applicants", "10", [197, 130, 40, 22, 3, 10], [84, 61, 52, 70, 95, 128], [("Applicants", "1 509"), ("In progress", "612"), ("All succeeded", "704")]),
+  card("My achievements", "12", [6, 9, 7, 11, 8, 12], [4, 12, 9, 6, 14, 10], [("Applicants", "86"), ("In progress", "41"), ("All succeeded", "32")]),
   nil,
 ]
 
