@@ -160,10 +160,10 @@ final class PushBridge: NSObject {
     case "callState":
       result(StaffCalls.shared.state)
     case "attendanceWidget":
-      // The day the CRM hands the home screen widget; nil when signed out.
+      // The day the CRM hands the home screen widgets; nil when signed out.
       let day = (call.arguments as? String).flatMap { try? JSONDecoder().decode(AttendanceDay.self, from: Data($0.utf8)) }
       result(AttendanceDay.store(day))
-      WidgetCenter.shared.reloadTimelines(ofKind: AttendanceDay.widgetKind)
+      WidgetCenter.shared.reloadAllTimelines()
     case "leaveApp":
       result(leaveApp())
     default:

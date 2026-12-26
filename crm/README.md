@@ -35,11 +35,17 @@ iPhone touch fix (`lib/src/web_view_touch.dart`, a copy of the student app's: ch
 - Colleagues and clients sound different: `team_message.wav` for the team (Android: its own channel).
 - The iPhone's previous / next / done bar never shows above the keyboard (`disableInputAccessoryView`, 1.0.10).
 - A notification tap opens its route in the app.
-- **The attendance widget** on the home screen (1.0.11; `ios/AttendanceWidget`, `AttendanceWidget.kt`): checked in or not,
-  as the CRM has it, and a tap that opens the app on the check-in camera. It records nothing itself.
+- **Two widgets** on the home screen: the attendance (1.0.11) and My achievements (1.0.14). The attendance one is drawn
+  as the CRM's own attendance card (`phone.css` in foorsa-reward): the dot, the day's times with their checks, one button.
+  The achievements one shows the month's figure, six bars and, wide, three more figures; counts only, never pay or a name.
+  - How they look is `ios/AttendanceWidget/WidgetFaces.swift` and `WidgetDay.kt`, `AttendanceWidget.kt`,
+    `AchievementsWidget.kt`. A pull request draws the iPhone's to a picture (the `crm-widget-pictures` artifact): look at it.
+  - A tinted or clear home screen draws one colour, so there a shape differs from its words only by how see-through it is.
+- **The attendance widget**: the day as the CRM has it, and a tap that opens the app on the check-in camera. It records
+  nothing itself.
   - The page hands over the day and a read-only key with the bridge action `attendanceWidget` (`data: null` when signed
     out); the widget reads it again every half hour with that key. Every word on it comes from the CRM
-    (`shared/attendanceWidget.ts` in foorsa-reward), so those change with no release here.
+    (`shared/attendanceWidget.ts`, `shared/achievementsWidget.ts` in foorsa-reward), so those change with no release here.
   - Its mark is tinted, so the picture must be see-through round the arrow (1.0.13): with white behind it, it drew as a disc.
   - The check-in it opens ends with the bridge action `leaveApp` (1.0.12): the app steps back to the phone's home
     screen. On the iPhone that is not a public way: fine for TestFlight, to be removed before any App Store release.

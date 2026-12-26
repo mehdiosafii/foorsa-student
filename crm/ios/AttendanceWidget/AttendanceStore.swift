@@ -13,19 +13,49 @@ struct AttendanceMoment: Codable {
   let button: String?
   /// The CRM page a tap opens.
   let route: String
+  /// The wide widget's own words, and the day as the attendance card draws it (1.0.14).
+  var headline: String?
+  var note: String?
+  var steps: [Step]?
+
+  struct Step: Codable {
+    let label: String
+    let time: String?
+    let late: Bool
+  }
 
   var date: Date { Date(timeIntervalSince1970: from / 1000) }
 }
 
-/// Today's attendance, kept where both the app and its widget can read it: a
+/// What the achievements widget draws, counted and worded by the CRM
+/// (shared/achievementsWidget.ts in foorsa-reward).
+struct Achievements: Codable {
+  struct Bar: Codable {
+    let label: String
+    let value: Double
+  }
+  struct Figure: Codable {
+    let label: String
+    let value: String
+  }
+
+  let title: String
+  let value: String
+  let label: String
+  let bars: [Bar]
+  let figures: [Figure]
+  let route: String
+}
+
+/// Today's attendance and the achievements, kept where both the app and its widgets can read them: a
 /// keychain item in a group of their own (an App Group would need Apple's website).
 /// The app writes what the CRM hands it; the widget reads the day again with the
-/// key in it, which reads one person's attendance and records nothing.
+/// key in it, which reads one person's figures and records nothing.
 struct AttendanceDay: Codable {
   var key: String?
   var moments: [AttendanceMoment]
+  var achievements: Achievements?
 
-  static let widgetKind = "AttendanceWidget"
   private static let endpoint = URL(string: "https://home.foorsa.ma/api/attendance-widget")!
   private static let item: [CFString: Any] = [
     kSecClass: kSecClassGenericPassword,
@@ -72,8 +102,10 @@ struct AttendanceDay: Codable {
       if status == 401 {
         store(nil)
         done(nil)
-      } else if status == 200, let data = data, var day = try? JSONDecoder().decode(AttendanceDay.self, from: data), !day.moments.isEmpty {
+      } else if status == 200, let data = data, var day = try? JSONDecoder().decode(AttendanceDay.self, from: data) {
         day.key = key
+        // Not counted this time: the ones already here stay.
+        day.achievements = day.achievements ?? kept.achievements
         store(day)
         done(day)
       } else {
