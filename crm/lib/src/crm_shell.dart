@@ -543,13 +543,16 @@ class _WebPaneState extends State<_WebPane> with WidgetsBindingObserver {
           'app': 'crm',
           'version': _package?.version,
           'build': _package?.buildNumber,
-          'features': ['signInInBrowser', 'saveFile', 'print', 'openExternal', 'haptics', 'nativeTabs'],
+          'features': ['signInInBrowser', 'saveFile', 'print', 'openExternal', 'haptics', 'nativeTabs', 'attendanceWidget'],
         };
       case 'haptic':
         unawaited(playHaptic(message['kind']));
         return {'ok': true};
       case 'getPushToken':
         return {'token': await CrmPush.instance.token()};
+      case 'attendanceWidget':
+        final day = message['data'];
+        return {'ok': await CrmPush.instance.attendanceWidget(day is String && day.isNotEmpty ? day : null)};
       case 'getCallToken':
         return {'token': await CrmPush.instance.callToken()};
       case 'callState':

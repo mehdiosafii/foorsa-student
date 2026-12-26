@@ -8,5 +8,10 @@
 	<array>
 		<string>webcredentials:home.foorsa.ma</string>
 	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>G865J7CMBG.ma.foorsa.crm</string>
+		<string>G865J7CMBG.ma.foorsa.crm.shared</string>
+	</array>
 </dict>
 </plist>
