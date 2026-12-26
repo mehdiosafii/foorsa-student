@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import ma.foorsa.crm.WidgetDay.objects
@@ -36,6 +37,7 @@ class AttendanceWidget : CrmWidget() {
             views.setTextViewText(R.id.widget_title, title ?: context.getString(R.string.attendance_widget_name))
             views.setTextViewText(R.id.widget_detail, detail ?: context.getString(R.string.attendance_widget_signed_out))
             views.setViewVisibility(R.id.widget_mark, if (wide) View.VISIBLE else View.GONE)
+            views.setInt(R.id.widget_detail, "setMaxLines", if (moment == null) 2 else 1)
             views.setImageViewResource(R.id.widget_dot, when (moment?.optString("tone")) {
                 "on" -> R.drawable.widget_dot_on
                 "break" -> R.drawable.widget_dot_break
@@ -72,6 +74,7 @@ class AttendanceWidget : CrmWidget() {
             })
             // Two views for each text rather than a colour set here, which would stay as it is when the phone's theme changes.
             views.setTextViewText(R.id.step_time, time.orEmpty())
+            if (!wide) views.setTextViewTextSize(R.id.step_time, TypedValue.COMPLEX_UNIT_SP, 10.5f)
             views.setViewVisibility(R.id.step_time, if (time == null) View.GONE else View.VISIBLE)
             views.setViewVisibility(R.id.step_none, if (time == null) View.VISIBLE else View.GONE)
             views.setTextViewText(R.id.step_label, step.optString("label"))

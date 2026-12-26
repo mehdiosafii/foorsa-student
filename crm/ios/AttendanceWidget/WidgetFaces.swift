@@ -63,7 +63,7 @@ struct AttendanceFace: View {
       }
       if let button = moment?.button {
         Text(button).font(.system(size: wide ? 15 : 14, weight: .semibold)).foregroundColor(look.onButton)
-          .padding(.horizontal, 8).frame(maxWidth: .infinity).frame(height: wide ? 32 : 31)
+          .padding(.horizontal, 8).frame(maxWidth: .infinity).frame(height: wide ? 29 : 31)
           .background(Capsule().fill(look.button))
       }
     }
@@ -80,7 +80,7 @@ private struct StepsRow: View {
 
   var body: some View {
     let last = steps.lastIndex { $0.time != nil } ?? -1
-    let size: CGFloat = wide ? 20 : 19
+    let size: CGFloat = 19
     HStack(alignment: .top, spacing: 0) {
       ForEach(steps.indices, id: \.self) { i in
         let step = steps[i]
@@ -98,10 +98,10 @@ private struct StepsRow: View {
             }
           }
           .frame(height: size)
-          Text(step.time ?? "–").font(.system(size: wide ? 13 : 11, weight: .semibold).monospacedDigit())
-            .foregroundColor(step.time == nil ? look.soft : !wide && step.late ? look.lateWords : look.ink).padding(.top, 3)
+          Text(step.time ?? "–").font(.system(size: wide ? 12.5 : 10, weight: .semibold).monospacedDigit())
+            .foregroundColor(step.time == nil ? look.soft : !wide && step.late ? look.lateWords : look.ink).padding(.top, 2)
           if wide {
-            Text(step.label).font(.system(size: 11, weight: step.late ? .semibold : .regular))
+            Text(step.label).font(.system(size: 10.5, weight: step.late ? .semibold : .regular))
               .foregroundColor(step.late ? look.lateWords : look.soft)
           }
         }
