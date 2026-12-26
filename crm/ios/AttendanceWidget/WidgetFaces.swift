@@ -99,7 +99,8 @@ private struct StepsRow: View {
           }
           .frame(height: size)
           Text(step.time ?? "–").font(.system(size: wide ? 12.5 : 10, weight: .semibold).monospacedDigit())
-            .foregroundColor(step.time == nil ? look.soft : !wide && step.late ? look.lateWords : look.ink).padding(.top, 2)
+            .foregroundColor(step.time == nil ? look.soft : !wide && step.late ? look.lateWords : look.ink)
+            .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
           if wide {
             Text(step.label).font(.system(size: 10.5, weight: step.late ? .semibold : .regular))
               .foregroundColor(step.late ? look.lateWords : look.soft)
