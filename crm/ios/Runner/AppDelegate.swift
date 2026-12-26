@@ -164,9 +164,29 @@ final class PushBridge: NSObject {
       let day = (call.arguments as? String).flatMap { try? JSONDecoder().decode(AttendanceDay.self, from: Data($0.utf8)) }
       result(AttendanceDay.store(day))
       WidgetCenter.shared.reloadTimelines(ofKind: AttendanceDay.widgetKind)
+    case "leaveApp":
+      result(leaveApp())
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  /// Back to the phone's home screen, as a swipe up does. Apple has no public
+  /// way to ask for this: it is for the team's TestFlight app only, and must go
+  /// before the app is ever sent to the App Store.
+  private func leaveApp() -> Bool {
+    let app = UIApplication.shared
+    guard app.applicationState == .active else { return false }
+    // The page still hands the widget its day.
+    var task = UIBackgroundTaskIdentifier.invalid
+    let end = {
+      guard task != .invalid else { return }
+      app.endBackgroundTask(task)
+      task = .invalid
+    }
+    task = app.beginBackgroundTask(expirationHandler: end)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: end)
+    return app.sendAction(#selector(URLSessionTask.suspend), to: app, from: nil, for: nil)
   }
 
   private func requestToken(_ result: @escaping FlutterResult) {

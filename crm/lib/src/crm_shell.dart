@@ -543,7 +543,7 @@ class _WebPaneState extends State<_WebPane> with WidgetsBindingObserver {
           'app': 'crm',
           'version': _package?.version,
           'build': _package?.buildNumber,
-          'features': ['signInInBrowser', 'saveFile', 'print', 'openExternal', 'haptics', 'nativeTabs', 'attendanceWidget'],
+          'features': ['signInInBrowser', 'saveFile', 'print', 'openExternal', 'haptics', 'nativeTabs', 'attendanceWidget', 'leaveApp'],
         };
       case 'haptic':
         unawaited(playHaptic(message['kind']));
@@ -553,6 +553,9 @@ class _WebPaneState extends State<_WebPane> with WidgetsBindingObserver {
       case 'attendanceWidget':
         final day = message['data'];
         return {'ok': await CrmPush.instance.attendanceWidget(day is String && day.isNotEmpty ? day : null)};
+      case 'leaveApp':
+        // The check-in opened from the widget is over: back to the phone's home screen.
+        return {'ok': await CrmPush.instance.leaveApp()};
       case 'getCallToken':
         return {'token': await CrmPush.instance.callToken()};
       case 'callState':
