@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="attendance_widget_name">Attendance</string>
+    <string name="attendance_widget_description">See if you are checked in, and check in with one tap.</string>
+    <string name="attendance_widget_signed_out">Open Foorsa CRM to sign in</string>
+    <color name="widget_ground">#FFFFFF</color>
+    <color name="widget_ink">#041229</color>
+    <color name="widget_quiet">#5B6472</color>
+    <dimen name="widget_corner">22dp</dimen>
+</resources>

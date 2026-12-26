@@ -147,7 +147,10 @@ jobs:
       # the build; the run registers them itself.
       - name: Register the bundle id and its capabilities
         if: env.SIGNING == 'cloud'
-        run: python3 scripts/app_store_connect.py ensure-bundle-id "$BUNDLE_ID" "$APP_NAME" PUSH_NOTIFICATIONS ASSOCIATED_DOMAINS
+        run: |
+          python3 scripts/app_store_connect.py ensure-bundle-id "$BUNDLE_ID" "$APP_NAME" PUSH_NOTIFICATIONS ASSOCIATED_DOMAINS
+          # The attendance widget (crm/ios/AttendanceWidget) is a program of its own to Apple.
+          python3 scripts/app_store_connect.py ensure-bundle-id "$BUNDLE_ID.AttendanceWidget" "$APP_NAME attendance widget"
 
       # Apple's API cannot make the app record: until someone makes it on the
       # website, the run builds and signs and then stops with a warning.
@@ -245,6 +248,15 @@ jobs:
             echo "::error::No IPA was exported; see the errors above."
             exit 1
           fi
+          # The widget reads the day from the keychain group it shares with the app: without it in
+          # both signatures the widget would only ever ask to sign in.
+          rm -rf "$RUNNER_TEMP/exported" && unzip -q "$exported" 'Payload/*' -d "$RUNNER_TEMP/exported"
+          for part in "$RUNNER_TEMP"/exported/Payload/Runner.app "$RUNNER_TEMP"/exported/Payload/Runner.app/PlugIns/AttendanceWidget.appex; do
+            if ! codesign -d --entitlements - --xml "$part" 2>/dev/null | plutil -convert json -o - - | grep -q "$TEAM_ID.$BUNDLE_ID.shared"; then
+              echo "::error::$(basename "$part") is not signed with the keychain group of the attendance widget."
+              exit 1
+            fi
+          done
           echo "IPA=$exported" >> "$GITHUB_ENV"
           echo "Built $exported ($(du -h "$exported" | cut -f1)); entitlements: $(bash scripts/push_entitlement.sh --keys "$exported")" >> "$GITHUB_STEP_SUMMARY"
 

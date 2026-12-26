@@ -78,6 +78,18 @@ class CrmPush {
     }
   }
 
+  /// Hands the home screen's attendance widget its day (JSON from the CRM), or
+  /// null to forget it. False when it could not be kept.
+  Future<bool> attendanceWidget(String? day) async {
+    try {
+      return await _channel.invokeMethod<bool>('attendanceWidget', day) ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   /// The token the CRM registers, after asking for permission to notify.
   /// Null when the phone said no, or push is not set up in this build.
   Future<String?> token() async {

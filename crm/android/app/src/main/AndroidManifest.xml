@@ -75,6 +75,18 @@
             android:value="2" />
         <!-- Reply from a chat notification (ReplyReceiver.kt). -->
         <receiver android:name=".ReplyReceiver" android:exported="false" />
+        <!-- The attendance widget on the home screen (AttendanceWidget.kt). -->
+        <receiver
+            android:name=".AttendanceWidget"
+            android:exported="false"
+            android:label="@string/attendance_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/attendance_widget_info" />
+        </receiver>
     </application>
     <queries>
         <intent>

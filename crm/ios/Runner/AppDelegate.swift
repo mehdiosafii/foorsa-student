@@ -1,6 +1,7 @@
 import Flutter
 import UIKit
 import UserNotifications
+import WidgetKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -158,6 +159,11 @@ final class PushBridge: NSObject {
       StaffCalls.shared.requestToken { result($0) }
     case "callState":
       result(StaffCalls.shared.state)
+    case "attendanceWidget":
+      // The day the CRM hands the home screen widget; nil when signed out.
+      let day = (call.arguments as? String).flatMap { try? JSONDecoder().decode(AttendanceDay.self, from: Data($0.utf8)) }
+      result(AttendanceDay.store(day))
+      WidgetCenter.shared.reloadTimelines(ofKind: AttendanceDay.widgetKind)
     default:
       result(FlutterMethodNotImplemented)
     }

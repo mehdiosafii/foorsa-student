@@ -63,14 +63,24 @@ fi
 plutil -lint "$ent" >/dev/null
 
 shopt -s nullglob
-extensions=("$app"/PlugIns/*.appex "$app"/Extensions/*.appex)
-if (( ${#extensions[@]} )); then
-  echo "The app has extensions, which this script does not sign with their own entitlements." >&2
-  exit 1
-fi
-# Nested code first, then the app with its entitlements.
+# Nested code first: frameworks, then each extension with entitlements of its own
+# (<Name>/<Name>.entitlements beside the app's folder), then the app with its.
 for code in "$app"/Frameworks/*.framework "$app"/Frameworks/*.dylib; do
   codesign --force --sign - --timestamp=none "$code"
+done
+for extension in "$app"/PlugIns/*.appex "$app"/Extensions/*.appex; do
+  name=$(basename "$extension" .appex)
+  own="$(dirname "$entitlements")/../$name/$name.entitlements"
+  if [[ ! -f "$own" ]]; then
+    echo "The app has the extension $name, and $own does not exist." >&2
+    exit 1
+  fi
+  if grep -q '\$(' "$own"; then
+    echo "Unresolved build setting in $own" >&2
+    exit 1
+  fi
+  codesign --force --sign - --timestamp=none --generate-entitlement-der --entitlements "$own" "$extension"
+  echo "Signed $(basename "$extension") ad hoc with its own entitlements"
 done
 codesign --force --sign - --timestamp=none --generate-entitlement-der --entitlements "$ent" "$app"
 

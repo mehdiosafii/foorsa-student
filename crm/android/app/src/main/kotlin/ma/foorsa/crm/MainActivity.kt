@@ -34,6 +34,7 @@ class MainActivity : FlutterActivity() {
                     pendingRoute = null
                 }
                 "getToken" -> token(result)
+                "attendanceWidget" -> result.success(AttendanceWidget.store(this, call.arguments as? String))
                 else -> result.notImplemented()
             }
         }
