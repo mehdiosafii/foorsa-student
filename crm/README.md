@@ -40,6 +40,7 @@ iPhone touch fix (`lib/src/web_view_touch.dart`, a copy of the student app's: ch
   - The page hands over the day and a read-only key with the bridge action `attendanceWidget` (`data: null` when signed
     out); the widget reads it again every half hour with that key. Every word on it comes from the CRM
     (`shared/attendanceWidget.ts` in foorsa-reward), so those change with no release here.
+  - Its mark is tinted, so the picture must be see-through round the arrow (1.0.13): with white behind it, it drew as a disc.
   - The check-in it opens ends with the bridge action `leaveApp` (1.0.12): the app steps back to the phone's home
     screen. On the iPhone that is not a public way: fine for TestFlight, to be removed before any App Store release.
   - On the iPhone the app and the widget share a keychain group, not an App Group, which only Apple's website can create.
