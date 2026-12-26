@@ -37,7 +37,7 @@ iPhone touch fix (`lib/src/web_view_touch.dart`, a copy of the student app's: ch
 - A notification tap opens its route in the app.
 - **Two widgets** on the home screen: the attendance (1.0.11) and My achievements (1.0.14). The attendance one is drawn
   as the CRM's own attendance card (`phone.css` in foorsa-reward): the dot, the day's times with their checks, one button.
-  The achievements one shows the month's figure, six bars and, wide, three more figures; counts only, never pay or a name.
+  The achievements one shows the month's recruited and succeeded, six months of both and, wide, three totals; counts only, never pay or a name.
   - How they look is `ios/AttendanceWidget/WidgetFaces.swift` and `WidgetDay.kt`, `AttendanceWidget.kt`,
     `AchievementsWidget.kt`. A pull request draws the iPhone's to a picture (the `crm-widget-pictures` artifact): look at it.
   - A tinted or clear home screen draws one colour, so there a shape differs from its words only by how see-through it is.

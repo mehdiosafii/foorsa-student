@@ -16,13 +16,19 @@ struct WidgetLook {
   var ground: Color { pick(0xFFFFFF, 0x1A2530) }
   var ink: Color { full ? pick(0x14202C, 0xE6EBF1) : .white }
   var soft: Color { full ? pick(0x5F6F7F, 0x9AA9B8) : .white.opacity(0.7) }
-  var line: Color { full ? pick(0xE1E5E9, 0x2C3B49) : .white.opacity(0.18) }
+  /// See-through, because iOS lays its own light over the ground of a dark widget.
+  var line: Color { full ? (dark ? .white.opacity(0.2) : pick(0xDCE1E6, 0)) : .white.opacity(0.18) }
   var button: Color { full ? pick(0x1F4F80, 0x9FC6EE) : .white.opacity(0.22) }
   var onButton: Color { full ? pick(0xFFFFFF, 0x0E1720) : .white }
   var green: Color { full ? pick(0x23A35F, 0x35A867) : .white.opacity(0.4) }
   var amber: Color { full ? pick(0xD08417, 0xC98A2C) : .white.opacity(0.4) }
   var lateWords: Color { full ? pick(0x93600F, 0xF0BD6C) : .white }
   var red: Color { full ? pick(0xD9363E, 0xE8646A) : .white }
+
+  /// The dashboard's own two: recruited, then succeeded.
+  func series(_ i: Int) -> Color {
+    full ? (i == 0 ? pick(0x2A78D6, 0x5B9DEE) : pick(0x1F9E5A, 0x35B26C)) : .white.opacity(i == 0 ? 0.4 : 1)
+  }
 
   func dot(_ tone: String?) -> Color {
     switch tone {
@@ -146,7 +152,7 @@ struct AchievementsFace: View {
         } else {
           figure(card)
           Spacer(minLength: 6)
-          Bars(bars: card.bars, words: false, look: look).frame(maxHeight: 44)
+          Bars(bars: card.bars, words: false, look: look).frame(maxHeight: 40)
         }
       } else {
         Text("My achievements").font(.system(size: 15, weight: .semibold)).foregroundColor(look.ink)
@@ -165,34 +171,54 @@ struct AchievementsFace: View {
       }
       Text(card.title).font(.system(size: 13, weight: .semibold)).foregroundColor(look.soft)
     }
+    if let pair = card.pair, let month = card.month {
+      Text(month).font(.system(size: 12)).foregroundColor(look.soft).padding(.top, 1)
+      HStack(alignment: .top, spacing: 4) {
+        ForEach(pair.indices, id: \.self) { i in
+          VStack(alignment: .leading, spacing: 0) {
+            Text(pair[i].value).font(.system(size: wide ? 32 : 26, weight: .bold).monospacedDigit()).tracking(-0.8).foregroundColor(look.ink)
+              .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 3) {
+              Circle().fill(look.series(i)).frame(width: 6, height: 6).accessibilityHidden(true)
+              Text(pair[i].label).font(.system(size: wide ? 11 : 9.8, weight: .medium)).foregroundColor(look.soft)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+          }
+          .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+        }
+      }
+      .padding(.top, 1)
+    } else {
+      single(card)
+    }
+  }
+
+  /// One figure alone, from what the CRM sent before there were two.
+  @ViewBuilder private func single(_ card: Achievements) -> some View {
     Text(card.value).font(.system(size: wide ? 38 : 34, weight: .bold).monospacedDigit()).tracking(-1).foregroundColor(look.ink)
     Text(card.label).font(.system(size: 12)).foregroundColor(look.soft)
   }
 }
 
-/// The last months, this one in the button's colour.
+/// The last months, recruited beside succeeded, this month at full strength.
 private struct Bars: View {
   let bars: [Achievements.Bar]
   let words: Bool
   let look: WidgetLook
 
   var body: some View {
-    let most = max(bars.map(\.value).max() ?? 0, 1)
+    let most = max(bars.flatMap { [$0.value, $0.recruited ?? 0] }.max() ?? 0, 1)
     HStack(alignment: .bottom, spacing: words ? 6 : 5) {
       ForEach(bars.indices, id: \.self) { i in
         let now = i == bars.count - 1
         VStack(spacing: 2) {
           GeometryReader { room in
-            VStack(spacing: 1) {
-              Spacer(minLength: 0)
-              if words {
-                Text(String(Int(bars[i].value))).font(.system(size: 9, weight: .medium).monospacedDigit())
-                  .foregroundColor(now ? look.ink : look.soft).frame(height: 11)
-              }
-              RoundedRectangle(cornerRadius: 3)
-                .fill(now ? (look.full ? look.button : .white) : (look.full ? look.soft.opacity(0.35) : look.line))
-                .frame(height: max(3, (room.size.height - (words ? 12 : 0)) * bars[i].value / most))
+            HStack(alignment: .bottom, spacing: 1.5) {
+              if let recruited = bars[i].recruited { bar(recruited / most, room.size.height, look.series(0)) }
+              bar(bars[i].value / most, room.size.height, look.series(1))
             }
+            .opacity(now ? 1 : 0.5)
+            .frame(maxHeight: .infinity, alignment: .bottom)
           }
           if words {
             Text(bars[i].label).font(.system(size: 9.5, weight: now ? .semibold : .regular)).foregroundColor(now ? look.ink : look.soft)
@@ -200,8 +226,12 @@ private struct Bars: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(bars[i].label), \(Int(bars[i].value))")
+        .accessibilityLabel("\(bars[i].label), \(bars[i].recruited.map { "\(Int($0)) recruited, " } ?? "")\(Int(bars[i].value)) succeeded")
       }
     }
+  }
+
+  private func bar(_ share: Double, _ height: CGFloat, _ colour: Color) -> some View {
+    RoundedRectangle(cornerRadius: 2).fill(colour).frame(height: max(2.5, height * share))
   }
 }

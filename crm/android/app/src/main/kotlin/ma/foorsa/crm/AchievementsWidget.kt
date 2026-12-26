@@ -23,11 +23,23 @@ class AchievementsWidget : CrmWidget() {
             val views = RemoteViews(context.packageName, if (wide) R.layout.achievements_widget_wide else R.layout.achievements_widget)
             views.setTextViewText(R.id.card_title, card?.words("title") ?: context.getString(R.string.achievements_widget_name))
             views.setTextViewText(R.id.card_value, card?.words("value").orEmpty())
-            views.setViewVisibility(R.id.card_value, if (card == null) View.GONE else View.VISIBLE)
-            views.setTextViewText(R.id.card_label, card?.words("label") ?: context.getString(R.string.achievements_widget_signed_out))
+            // The month's two figures, recruited then succeeded; one alone from what the CRM sent before there were two.
+            val pair = card?.optJSONArray("pair").objects()
+            val label = if (pair.isEmpty()) card?.words("label") else card?.words("month")
+            views.setTextViewText(R.id.card_label, if (card == null) context.getString(R.string.achievements_widget_signed_out) else label.orEmpty())
+            views.setViewVisibility(R.id.card_label, if (card == null || label != null) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.card_value, if (card == null || pair.isNotEmpty()) View.GONE else View.VISIBLE)
+            views.removeAllViews(R.id.card_pair)
+            pair.forEachIndexed { i, figure ->
+                views.addView(R.id.card_pair, RemoteViews(context.packageName, R.layout.widget_pair).apply {
+                    setTextViewText(R.id.pair_value, figure.optString("value"))
+                    setTextViewText(R.id.pair_label, figure.optString("label"))
+                    setImageViewResource(R.id.pair_dot, if (i == 0) R.drawable.widget_dot_recruited else R.drawable.widget_dot_succeeded)
+                })
+            }
             views.removeAllViews(R.id.card_bars)
             val bars = card?.optJSONArray("bars").objects()
-            val most = maxOf(bars.maxOfOrNull { it.optDouble("value", 0.0) } ?: 0.0, 1.0)
+            val most = maxOf(bars.maxOfOrNull { maxOf(it.optDouble("value", 0.0), it.optDouble("recruited", 0.0)) } ?: 0.0, 1.0)
             bars.forEachIndexed { i, bar -> views.addView(R.id.card_bars, bar(context, bar, most, i == bars.size - 1, wide)) }
             if (wide) {
                 val figures = card?.optJSONArray("figures").objects()
@@ -47,14 +59,21 @@ class AchievementsWidget : CrmWidget() {
         private fun bar(context: Context, bar: JSONObject, most: Double, now: Boolean, wide: Boolean): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_bar)
             val value = bar.optDouble("value", 0.0)
-            // A bar fills what the space above it leaves: a widget cannot set a height, only a padding.
-            val above = ((1 - value / most) * (BAR_DP - 3)).toFloat()
-            views.setViewPadding(R.id.bar, 0, TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, above, context.resources.displayMetrics).toInt(), 0, 0)
-            views.setImageViewResource(R.id.bar, if (now) R.drawable.widget_bar_now else R.drawable.widget_bar)
+            val recruited = if (bar.has("recruited")) bar.optDouble("recruited", 0.0) else null
+            rise(context, views, R.id.bar, value / most, if (now) R.drawable.widget_bar_succeeded else R.drawable.widget_bar_succeeded_past)
+            views.setViewVisibility(R.id.bar_recruited, if (recruited == null) View.GONE else View.VISIBLE)
+            rise(context, views, R.id.bar_recruited, (recruited ?: 0.0) / most, if (now) R.drawable.widget_bar_recruited else R.drawable.widget_bar_recruited_past)
             views.setTextViewText(R.id.bar_label, bar.optString("label"))
             views.setViewVisibility(R.id.bar_label, if (wide) View.VISIBLE else View.GONE)
-            views.setContentDescription(R.id.bar, "${bar.optString("label")}, ${value.toInt()}")
+            views.setContentDescription(R.id.bar, "${bar.optString("label")}, ${recruited?.let { "${it.toInt()} recruited, " }.orEmpty()}${value.toInt()} succeeded")
             return views
+        }
+
+        /** A bar fills what the space above it leaves: a widget cannot set a height, only a padding. */
+        private fun rise(context: Context, views: RemoteViews, id: Int, share: Double, fill: Int) {
+            val above = ((1 - share) * (BAR_DP - 3)).toFloat()
+            views.setViewPadding(id, 0, TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, above, context.resources.displayMetrics).toInt(), 0, 0)
+            views.setImageViewResource(id, fill)
         }
 
         /** The height of the bars in widget_bar.xml. */
