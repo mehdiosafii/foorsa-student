@@ -34,6 +34,14 @@ https://student.foorsa.ma/android: Google Play's own APK of the version in
 production, sent there by `google-play.yml`'s `direct-download` job. See
 [push](docs/student-push.md) and [web view recovery](docs/web-view-recovery.md).
 
+## What was picked outlives the page (1.2.47)
+
+Android's photo library, Files and camera app are other apps, and a phone short
+of memory closes the student's page behind them. The page came back, the photos
+did not. From 1.2.47 (79) the app keeps what was picked or scanned until a page
+has it, and the page that comes back carries on with it. See
+[web view recovery](docs/web-view-recovery.md).
+
 ## The page stays under the scanner (1.2.45)
 
 The iPhone scanner used to take the student's page off the screen, and iOS ended
