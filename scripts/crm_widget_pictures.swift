@@ -21,8 +21,8 @@ let days: [AttendanceMoment?] = [
 func card(_ title: String, _ value: String, _ values: [Double], _ recruited: [Double], _ figures: [(String, String)]) -> Achievements {
   Achievements(title: title, value: value, label: "Succeeded in December",
                bars: ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].indices.map { .init(label: ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][$0], value: values[$0], recruited: recruited[$0]) },
-               figures: figures.map { .init(label: $0.0, value: $0.1) }, route: "/", month: "December",
-               pair: [.init(label: "Recruited", value: String(Int(recruited[5]))), .init(label: "Succeeded", value: value)])
+               figures: figures.map { .init(label: $0.0, value: $0.1) }, month: "December",
+               pair: [.init(label: "Recruited", value: String(Int(recruited[5]))), .init(label: "Succeeded", value: value)], route: "/")
 }
 let cards: [Achievements?] = [
   card("All applicants", "10", [197, 130, 40, 22, 3, 10], [84, 61, 52, 70, 95, 128], [("Applicants", "1 509"), ("In progress", "612"), ("All succeeded", "704")]),
