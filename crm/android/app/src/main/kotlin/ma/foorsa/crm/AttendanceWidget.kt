@@ -74,7 +74,7 @@ class AttendanceWidget : CrmWidget() {
             })
             // Two views for each text rather than a colour set here, which would stay as it is when the phone's theme changes.
             views.setTextViewText(R.id.step_time, time.orEmpty())
-            if (!wide) views.setTextViewTextSize(R.id.step_time, TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            if (!wide) for (id in listOf(R.id.step_time, R.id.step_none)) views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, 10.5f)
             views.setViewVisibility(R.id.step_time, if (time == null) View.GONE else View.VISIBLE)
             views.setViewVisibility(R.id.step_none, if (time == null) View.VISIBLE else View.GONE)
             views.setTextViewText(R.id.step_label, step.optString("label"))
