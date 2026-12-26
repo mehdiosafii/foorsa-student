@@ -1,19 +1,44 @@
 import SwiftUI
 import WidgetKit
 
-/// The attendance widget on the home screen: whether today is checked in, as the
-/// CRM has it, and a tap that opens the app on the check-in camera.
 @main
+struct FoorsaWidgets: WidgetBundle {
+  var body: some Widget {
+    AttendanceWidget()
+    AchievementsWidget()
+  }
+}
+
+/// Today's attendance on the home screen, as the CRM has it, and a tap that
+/// opens the app on the check-in camera.
 struct AttendanceWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: AttendanceDay.widgetKind, provider: AttendanceProvider()) { entry in
-      AttendanceWidgetView(moment: entry.moment)
+    StaticConfiguration(kind: "AttendanceWidget", provider: AttendanceProvider()) { entry in
+      WidgetFrame(route: entry.moment?.route) { wide, look in
+        AttendanceFace(moment: entry.moment, wide: wide, look: look, mark: foorsaMark)
+      }
     }
     .configurationDisplayName("Attendance")
-    .description("See if you are checked in, and check in with one tap.")
+    .description("Your day at a glance, and the next clock-in with one tap.")
     .supportedFamilies([.systemSmall, .systemMedium])
   }
 }
+
+/// Somebody's own figures of the month, as My achievements counts them.
+struct AchievementsWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "AchievementsWidget", provider: AchievementsProvider()) { entry in
+      WidgetFrame(route: entry.card?.route) { wide, look in
+        AchievementsFace(card: entry.card, wide: wide, look: look, mark: foorsaMark)
+      }
+    }
+    .configurationDisplayName("My achievements")
+    .description("Your results this month and the months before.")
+    .supportedFamilies([.systemSmall, .systemMedium])
+  }
+}
+
+private let foorsaMark = UIImage(named: "foorsa_mark").map { Image(uiImage: $0) }
 
 struct AttendanceEntry: TimelineEntry {
   let date: Date
@@ -23,7 +48,9 @@ struct AttendanceEntry: TimelineEntry {
 
 struct AttendanceProvider: TimelineProvider {
   private static let sample = AttendanceMoment(
-    from: 0, tone: "off", title: "Not checked in", detail: "Tap to check in", button: "Check in", route: "/")
+    from: 0, tone: "on", title: "Checked in", detail: "In at 09:40", button: "Start lunch", route: "/",
+    headline: "You're checked in", note: "Started at 09:40",
+    steps: [("In", "09:40"), ("Lunch", nil), ("Back", nil), ("Out", nil)].map { .init(label: $0.0, time: $0.1, late: false) })
 
   func placeholder(in context: Context) -> AttendanceEntry {
     AttendanceEntry(date: Date(), moment: Self.sample)
@@ -50,75 +77,69 @@ struct AttendanceProvider: TimelineProvider {
   }
 }
 
-struct AttendanceWidgetView: View {
-  let moment: AttendanceMoment?
-  @Environment(\.colorScheme) private var scheme
+struct AchievementsEntry: TimelineEntry {
+  let date: Date
+  let card: Achievements?
+}
 
-  private var ink: Color { scheme == .dark ? .white : Color(red: 4 / 255, green: 18 / 255, blue: 41 / 255) }
-  private var ground: Color { scheme == .dark ? Color(red: 14 / 255, green: 26 / 255, blue: 41 / 255) : .white }
-  private var toneColour: Color {
-    switch moment?.tone {
-    case "on": return Color(red: 0.13, green: 0.66, blue: 0.38)
-    case "break": return Color(red: 0.93, green: 0.60, blue: 0.10)
-    case "off": return Color(red: 0.88, green: 0.27, blue: 0.25)
-    default: return .secondary
+struct AchievementsProvider: TimelineProvider {
+  /// Invented figures, for the phone's list of widgets.
+  private static let sample = Achievements(
+    title: "My achievements", value: "12", label: "Succeeded this month",
+    bars: zip(["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], [6, 9, 7, 11, 8, 12]).map { .init(label: $0.0, value: $0.1) },
+    figures: [("Applicants", "86"), ("In progress", "41"), ("Succeeded", "32")].map { .init(label: $0.0, value: $0.1) }, route: "/")
+
+  func placeholder(in context: Context) -> AchievementsEntry {
+    AchievementsEntry(date: Date(), card: Self.sample)
+  }
+
+  func getSnapshot(in context: Context, completion: @escaping (AchievementsEntry) -> Void) {
+    completion(AchievementsEntry(date: Date(), card: context.isPreview ? Self.sample : AttendanceDay.stored()?.achievements))
+  }
+
+  func getTimeline(in context: Context, completion: @escaping (Timeline<AchievementsEntry>) -> Void) {
+    AttendanceDay.refreshed { day in
+      let now = Date()
+      completion(Timeline(entries: [AchievementsEntry(date: now, card: day?.achievements)], policy: .after(now.addingTimeInterval(60 * 60))))
     }
   }
+}
+
+/// What every widget here has: the phone's theme, its tint, the ground and the page a tap opens.
+private struct WidgetFrame<Face: View>: View {
+  let route: String?
+  @ViewBuilder let face: (Bool, WidgetLook) -> Face
+  @Environment(\.colorScheme) private var scheme
+  @Environment(\.widgetFamily) private var family
+
   private var link: URL? {
     var parts = URLComponents(string: "foorsacrm://open")
-    parts?.queryItems = [URLQueryItem(name: "route", value: moment?.route ?? "/")]
+    parts?.queryItems = [URLQueryItem(name: "route", value: route ?? "/")]
     return parts?.url
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      HStack(alignment: .top) {
-        Image(uiImage: UIImage(named: "foorsa_mark") ?? UIImage()).renderingMode(.template).resizable().scaledToFit()
-          .frame(width: 26, height: 26).foregroundColor(ink).accessibilityHidden(true)
-        Spacer()
-        Circle().fill(toneColour).frame(width: 10, height: 10).accessibilityHidden(true)
-      }
-      Spacer(minLength: 6)
-      Text(moment?.title ?? "Attendance").font(.system(size: 17, weight: .semibold)).foregroundColor(ink)
-        .lineLimit(2).minimumScaleFactor(0.8)
-      Text(moment?.detail ?? "Open Foorsa CRM to sign in").font(.system(size: 13)).foregroundColor(ink.opacity(0.65))
-        .lineLimit(2).minimumScaleFactor(0.85).padding(.top, 2)
-      if let button = moment?.button {
-        if #available(iOS 16.0, *) {
-          TintedButton(title: button, ink: ink, ground: ground).padding(.top, 10)
-        } else {
-          WidgetButton(title: button, text: ground, fill: ink).padding(.top, 10)
-        }
+    let look = WidgetLook(dark: scheme == .dark)
+    Group {
+      if #available(iOS 16.0, *) {
+        Tinted(look: look) { face(family == .systemMedium, $0) }
+      } else {
+        face(family == .systemMedium, look)
       }
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     .widgetURL(link)
-    .modifier(WidgetGround(colour: ground))
+    .modifier(WidgetGround(colour: look.ground))
   }
 }
 
-private struct WidgetButton: View {
-  let title: String
-  let text: Color
-  let fill: Color
-
-  var body: some View {
-    Text(title).font(.system(size: 14, weight: .semibold)).foregroundColor(text)
-      .lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 8)
-      .frame(maxWidth: .infinity, minHeight: 32).background(Capsule().fill(fill))
-  }
-}
-
-/// On a tinted home screen every colour becomes one, so a solid button would hide its own words.
 @available(iOS 16.0, *)
-private struct TintedButton: View {
-  let title: String
-  let ink: Color
-  let ground: Color
+private struct Tinted<Face: View>: View {
+  let look: WidgetLook
+  @ViewBuilder let face: (WidgetLook) -> Face
   @Environment(\.widgetRenderingMode) private var mode
 
   var body: some View {
-    WidgetButton(title: title, text: mode == .fullColor ? ground : ink, fill: mode == .fullColor ? ink : ink.opacity(0.2))
+    face(WidgetLook(dark: look.dark, full: mode == .fullColor))
   }
 }
 

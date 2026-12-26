@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		F00A5A120000000000000011 /* AttendanceWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00A5A120000000000000001 /* AttendanceWidget.swift */; };
 		F00A5A120000000000000012 /* AttendanceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00A5A120000000000000002 /* AttendanceStore.swift */; };
+		F00A5A120000000000000016 /* WidgetFaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00A5A120000000000000007 /* WidgetFaces.swift */; };
 		F00A5A120000000000000013 /* AttendanceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00A5A120000000000000002 /* AttendanceStore.swift */; };
 		F00A5A120000000000000014 /* foorsa_mark.png in Resources */ = {isa = PBXBuildFile; fileRef = F00A5A120000000000000003 /* foorsa_mark.png */; };
 		F00A5A120000000000000015 /* AttendanceWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F00A5A120000000000000006 /* AttendanceWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -86,6 +87,7 @@
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F00A5A120000000000000001 /* AttendanceWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttendanceWidget.swift; sourceTree = "<group>"; };
 		F00A5A120000000000000002 /* AttendanceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttendanceStore.swift; sourceTree = "<group>"; };
+		F00A5A120000000000000007 /* WidgetFaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetFaces.swift; sourceTree = "<group>"; };
 		F00A5A120000000000000003 /* foorsa_mark.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = foorsa_mark.png; sourceTree = "<group>"; };
 		F00A5A120000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F00A5A120000000000000005 /* AttendanceWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AttendanceWidget.entitlements; sourceTree = "<group>"; };
@@ -173,6 +175,7 @@
 			children = (
 				F00A5A120000000000000001 /* AttendanceWidget.swift */,
 				F00A5A120000000000000002 /* AttendanceStore.swift */,
+				F00A5A120000000000000007 /* WidgetFaces.swift */,
 				F00A5A120000000000000003 /* foorsa_mark.png */,
 				F00A5A120000000000000004 /* Info.plist */,
 				F00A5A120000000000000005 /* AttendanceWidget.entitlements */,
@@ -373,6 +376,7 @@
 			files = (
 				F00A5A120000000000000011 /* AttendanceWidget.swift in Sources */,
 				F00A5A120000000000000012 /* AttendanceStore.swift in Sources */,
+				F00A5A120000000000000016 /* WidgetFaces.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

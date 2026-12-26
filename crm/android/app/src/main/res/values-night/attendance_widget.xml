@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_ground">#0E1A29</color>
-    <color name="widget_ink">#FFFFFF</color>
-    <color name="widget_quiet">#A9B4C2</color>
+    <color name="widget_ground">#1A2530</color>
+    <color name="widget_ink">#E6EBF1</color>
+    <color name="widget_quiet">#9AA9B8</color>
+    <color name="widget_line">#2C3B49</color>
+    <color name="widget_bar">#47535F</color>
+    <color name="widget_button">#9FC6EE</color>
+    <color name="widget_on_button">#0E1720</color>
+    <color name="widget_green">#35A867</color>
+    <color name="widget_amber">#C98A2C</color>
+    <color name="widget_late">#F0BD6C</color>
 </resources>

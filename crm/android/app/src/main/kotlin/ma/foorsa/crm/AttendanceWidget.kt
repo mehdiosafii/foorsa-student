@@ -3,84 +3,85 @@ package ma.foorsa.crm
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
+import ma.foorsa.crm.WidgetDay.objects
+import ma.foorsa.crm.WidgetDay.words
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
- * The attendance widget on the home screen: whether today is checked in, as
- * the CRM has it, and a tap that opens the app on the check-in camera.
- *
- * The page hands over the day after each clock-in ("attendanceWidget" on the
- * push channel); every half hour the widget reads it again by itself with the
- * key in it, which reads one person's attendance and records nothing
- * (attendanceWidget.service.ts in foorsa-reward). What it says, now and later
- * in the day, is written by the CRM (shared/attendanceWidget.ts there).
+ * The attendance widget on the home screen: the day as the CRM's own
+ * attendance card draws it, and a tap that opens the app on the check-in camera.
  */
-class AttendanceWidget : AppWidgetProvider() {
+class AttendanceWidget : CrmWidget() {
     companion object {
-        private const val ENDPOINT = "https://home.foorsa.ma/api/attendance-widget"
-        private const val DAY = "day"
         private const val ACTION_TURN = "ma.foorsa.crm.ATTENDANCE_WIDGET_TURN"
-
-        private fun kept(context: Context) = context.getSharedPreferences("attendance_widget", Context.MODE_PRIVATE)
-
-        private fun ids(context: Context): IntArray =
-            AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, AttendanceWidget::class.java))
-
-        /** The day as JSON from the CRM; null forgets it (signed out). False when it is not a day. */
-        fun store(context: Context, day: String?): Boolean {
-            val ok = day == null || try { JSONObject(day).getJSONArray("moments").length() > 0 } catch (_: Exception) { false }
-            kept(context).edit().putString(DAY, if (ok) day else null).commit()
-            draw(context, ids(context))
-            return ok
-        }
-
-        private fun day(context: Context): JSONObject? =
-            kept(context).getString(DAY, null)?.let { try { JSONObject(it) } catch (_: Exception) { null } }
 
         fun draw(context: Context, ids: IntArray) {
             if (ids.isEmpty()) return
             val now = System.currentTimeMillis()
-            val list = day(context)?.optJSONArray("moments")
-            val moments = (0 until (list?.length() ?: 0)).mapNotNull { list?.optJSONObject(it) }
+            val moments = WidgetDay.read(context)?.optJSONArray("moments").objects()
             val current = moments.lastOrNull { it.optLong("from") <= now } ?: moments.firstOrNull()
+            val manager = AppWidgetManager.getInstance(context)
+            for (id in ids) manager.updateAppWidget(id, face(context, current, WidgetDay.isWide(manager.getAppWidgetOptions(id))))
+            turnAt(context, moments.map { it.optLong("from") }.filter { it > now }.minOrNull())
+        }
+
+        fun face(context: Context, moment: JSONObject?, wide: Boolean): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.attendance_widget)
-            if (current == null) {
-                views.setTextViewText(R.id.widget_title, context.getString(R.string.attendance_widget_name))
-                views.setTextViewText(R.id.widget_detail, context.getString(R.string.attendance_widget_signed_out))
-            } else {
-                views.setTextViewText(R.id.widget_title, current.optString("title"))
-                views.setTextViewText(R.id.widget_detail, current.optString("detail"))
-            }
-            val button = if (current == null || current.isNull("button")) "" else current.optString("button")
-            views.setTextViewText(R.id.widget_button, button)
-            views.setViewVisibility(R.id.widget_button, if (button.isEmpty()) View.GONE else View.VISIBLE)
-            views.setImageViewResource(R.id.widget_dot, when (current?.optString("tone")) {
+            val title = (if (wide) moment?.words("headline") else null) ?: moment?.words("title")
+            val detail = (if (wide) moment?.words("note") else null) ?: moment?.words("detail")
+            views.setTextViewText(R.id.widget_title, title ?: context.getString(R.string.attendance_widget_name))
+            views.setTextViewText(R.id.widget_detail, detail ?: context.getString(R.string.attendance_widget_signed_out))
+            views.setViewVisibility(R.id.widget_mark, if (wide) View.VISIBLE else View.GONE)
+            views.setInt(R.id.widget_detail, "setMaxLines", if (moment == null) 2 else 1)
+            views.setImageViewResource(R.id.widget_dot, when (moment?.optString("tone")) {
                 "on" -> R.drawable.widget_dot_on
                 "break" -> R.drawable.widget_dot_break
                 "off" -> R.drawable.widget_dot_off
                 else -> R.drawable.widget_dot_done
             })
-            views.setOnClickPendingIntent(R.id.widget_root, open(context, current?.optString("route") ?: "/"))
-            AppWidgetManager.getInstance(context).updateAppWidget(ids, views)
-            turnAt(context, moments.map { it.optLong("from") }.filter { it > now }.minOrNull())
+            val steps = moment?.optJSONArray("steps").objects()
+            val last = steps.indexOfLast { it.words("time") != null }
+            views.removeAllViews(R.id.widget_steps)
+            steps.forEachIndexed { i, step ->
+                views.addView(R.id.widget_steps, step(context, step, wide,
+                    before = if (i == 0) null else i <= last, after = if (i == steps.size - 1) null else i < last))
+            }
+            val button = moment?.words("button")
+            views.setTextViewText(R.id.widget_button, button.orEmpty())
+            views.setViewVisibility(R.id.widget_button, if (button == null) View.GONE else View.VISIBLE)
+            views.setOnClickPendingIntent(R.id.widget_root, WidgetDay.open(context, moment?.words("route") ?: "/", 0))
+            return views
         }
 
-        private fun open(context: Context, route: String): PendingIntent {
-            val intent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                // An action of its own, so a notification's intent is never the same one.
-                action = "ma.foorsa.crm.ATTENDANCE_WIDGET"
-                putExtra(CrmMessagingService.EXTRA_ROUTE, route)
+        /** One time of the day, and the way to it from its neighbours: null for none, true once walked. */
+        private fun step(context: Context, step: JSONObject, wide: Boolean, before: Boolean?, after: Boolean?): RemoteViews {
+            val views = RemoteViews(context.packageName, R.layout.widget_step)
+            val time = step.words("time")
+            val late = step.optBoolean("late")
+            for ((id, walked) in listOf(R.id.step_before to before, R.id.step_after to after)) {
+                views.setViewVisibility(id, if (walked == null) View.INVISIBLE else View.VISIBLE)
+                views.setImageViewResource(id, if (walked == true) R.drawable.widget_way_done else R.drawable.widget_way)
             }
-            return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            views.setImageViewResource(R.id.step_circle, when {
+                time == null -> R.drawable.widget_step_open
+                late -> R.drawable.widget_step_late
+                else -> R.drawable.widget_step_done
+            })
+            // Two views for each text rather than a colour set here, which would stay as it is when the phone's theme changes.
+            views.setTextViewText(R.id.step_time, time.orEmpty())
+            if (!wide) for (id in listOf(R.id.step_time, R.id.step_none)) views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            views.setViewVisibility(R.id.step_time, if (time == null) View.GONE else View.VISIBLE)
+            views.setViewVisibility(R.id.step_none, if (time == null) View.VISIBLE else View.GONE)
+            views.setTextViewText(R.id.step_label, step.optString("label"))
+            views.setTextViewText(R.id.step_label_late, step.optString("label"))
+            views.setViewVisibility(R.id.step_label, if (wide && !late) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.step_label_late, if (wide && late) View.VISIBLE else View.GONE)
+            return views
         }
 
         /** Draws again when the day moves on by itself: lunch is over, or a new day starts. */
@@ -92,42 +93,9 @@ class AttendanceWidget : AppWidgetProvider() {
         }
     }
 
+    override fun redraw(context: Context, ids: IntArray) = draw(context, ids)
+
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == ACTION_TURN) draw(context, ids(context)) else super.onReceive(context, intent)
-    }
-
-    override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
-        draw(context, appWidgetIds)
-        val key = day(context)?.optString("key").orEmpty()
-        if (key.isEmpty()) return
-        val result = goAsync()
-        val app = context.applicationContext
-        Thread {
-            try {
-                read(app, key)
-            } catch (_: Exception) {
-                // No answer: the widget keeps what it has.
-            } finally {
-                result.finish()
-            }
-        }.start()
-    }
-
-    private fun read(context: Context, key: String) {
-        val connection = URL(ENDPOINT).openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = 4_000
-            connection.readTimeout = 4_000
-            connection.useCaches = false
-            connection.setRequestProperty("X-Widget-Key", key)
-            val status = connection.responseCode
-            val body = if (status == 200) connection.inputStream.bufferedReader().use { it.readText() } else null
-            // The app may have signed somebody else in while this was on its way.
-            if (day(context)?.optString("key") != key) return
-            if (status == 401) store(context, null)
-            else if (body != null) store(context, JSONObject(body).put("key", key).toString())
-        } finally {
-            connection.disconnect()
-        }
+        if (intent.action == ACTION_TURN) draw(context, WidgetDay.ids(context, AttendanceWidget::class.java)) else super.onReceive(context, intent)
     }
 }

@@ -34,7 +34,7 @@ class MainActivity : FlutterActivity() {
                     pendingRoute = null
                 }
                 "getToken" -> token(result)
-                "attendanceWidget" -> result.success(AttendanceWidget.store(this, call.arguments as? String))
+                "attendanceWidget" -> result.success(WidgetDay.store(this, call.arguments as? String))
                 "leaveApp" -> result.success(moveTaskToBack(true))
                 else -> result.notImplemented()
             }
