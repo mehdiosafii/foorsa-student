@@ -64,7 +64,8 @@ Bump `version:` in `crm/pubspec.yaml` on `main`:
   upload with Run workflow in the Actions tab.
 - `google-play.yml` (`crm-version`, `crm-publish`) builds the Android bundle with the release keystore
   and sends it to the internal testing track. Google's Workload Identity trusts only that workflow.
-  Until the Play Console app exists, the run saves the bundle and ends with a warning.
+  Until the Play Console app exists, the run saves the bundle and ends with a warning. A change of
+  `.github/crm-play-request.txt` sends the version as it is, for one Play did not take the first time.
 
 TestFlight builds expire after 90 days: bump the version at least every two months.
 
@@ -73,8 +74,10 @@ TestFlight builds expire after 90 days: bump the version at least every two mont
 1. App Store Connect: create the app "Foorsa CRM" for bundle `ma.foorsa.crm` (the workflow creates the
    bundle id and its Push and Associated Domains capabilities; Apple's API cannot create the app
    record). Invite the team as App Store Connect users and add them to "Foorsa team".
-2. Play Console: create the app for `com.foorsa.app`, upload the first bundle by hand (the
-   `foorsa-crm-google-play-<commit>` artifact of `google-play.yml`), and add the team's emails to internal testing.
+2. Play Console: the app exists since 27 Dec 2026 (app 4974840949422078692, on code@foorsa.ma). The publisher
+   `play-publisher@foorsa-play-publishing.iam.gserviceaccount.com` must be allowed to release it (Users and
+   permissions). A never-published app takes a release as a draft: roll it out on the internal testing page. The
+   testers are an email list there.
 3. Windows: in Partner Center (free company account), package https://home.foorsa.ma with PWABuilder.
 
 ## Develop
