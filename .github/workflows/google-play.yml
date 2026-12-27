@@ -5,7 +5,7 @@ on:
     branches: [main]
     # .github/google-play-promote.txt names a track to send main's version to,
     # when that version is already in Google Play (no rebuild, no upload).
-    paths: [pubspec.yaml, .github/google-play-promote.txt, crm/pubspec.yaml, public-app/version.yaml, .github/public-app-play-request.txt]
+    paths: [pubspec.yaml, .github/google-play-promote.txt, crm/pubspec.yaml, public-app/version.yaml, .github/public-app-play-request.txt, .github/crm-play-request.txt]
   pull_request:
     paths: ['.github/workflows/google-play.yml', 'scripts/prepare_android_release.py', 'scripts/publish_google_play.py', 'scripts/publish_direct_download.py', pubspec.yaml, .github/google-play-promote.txt]
   workflow_dispatch:
@@ -261,7 +261,9 @@ jobs:
   # The Foorsa CRM app (crm/), the team's app, to Google Play's internal
   # testing track (com.foorsa.app). It lives in this workflow for the same
   # reason as direct-download: Google's Workload Identity trusts only this file.
-  # Raising crm/pubspec.yaml's version on main releases it (crm/README.md).
+  # Raising crm/pubspec.yaml's version on main releases it (crm/README.md), and
+  # so does a change of .github/crm-play-request.txt, with the version as it is:
+  # for a version Play did not take the first time.
   crm-version:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -283,6 +285,9 @@ jobs:
           current = version(pathlib.Path('crm/pubspec.yaml').read_text())
           previous = subprocess.run(['git', 'show', f'{sys.argv[1]}:crm/pubspec.yaml'], capture_output=True, text=True)
           changed = previous.returncode != 0 or version(previous.stdout) != current
+          asked = pathlib.Path('.github/crm-play-request.txt')
+          before = subprocess.run(['git', 'show', f'{sys.argv[1]}:{asked}'], capture_output=True, text=True)
+          changed = changed or (asked.exists() and before.stdout != asked.read_text())
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write(f'changed={str(changed).lower()}\n')
           PY
