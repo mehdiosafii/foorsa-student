@@ -44,6 +44,12 @@ object WidgetDay {
     fun read(context: Context): JSONObject? =
         kept(context).getString(DAY, null)?.let { try { JSONObject(it) } catch (_: Exception) { null } }
 
+    // Legacy cards have no year or expiry. Keep the attendance data and widget key intact.
+    fun currentAchievements(day: JSONObject?, now: Long = System.currentTimeMillis()): JSONObject? =
+        day?.optJSONObject("achievements")?.takeIf {
+            now >= it.optLong("validFrom", Long.MAX_VALUE) && now < it.optLong("validUntil", 0L)
+        }
+
     /** Asks the CRM for the day again, past the end of the broadcast that wanted it. */
     fun refresh(context: Context, broadcast: BroadcastReceiver) {
         val key = read(context)?.optString("key").orEmpty()
@@ -77,7 +83,7 @@ object WidgetDay {
             else if (body != null) {
                 val day = JSONObject(body).put("key", key)
                 // Not counted this time: the achievements already here stay.
-                if (!day.has("achievements")) before.optJSONObject("achievements")?.let { day.put("achievements", it) }
+                if (!day.has("achievements")) currentAchievements(before)?.let { day.put("achievements", it) }
                 store(context, day.toString())
             }
         } finally {
