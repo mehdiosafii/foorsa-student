@@ -4,7 +4,7 @@
     <string name="attendance_widget_description">Your day at a glance, and the next clock-in with one tap.</string>
     <string name="attendance_widget_signed_out">Open Foorsa CRM to sign in</string>
     <string name="achievements_widget_name">My achievements</string>
-    <string name="achievements_widget_description">The applicants you recruited and those who succeeded, this month.</string>
+    <string name="achievements_widget_description">This month’s figures and six months of recruitment and success.</string>
     <string name="achievements_widget_signed_out">Open Foorsa CRM to see your figures</string>
     <!-- The attendance card's own colours (components/phone/phone.css in foorsa-reward). -->
     <color name="widget_ground">#FFFFFF</color>
@@ -22,4 +22,10 @@
     <color name="widget_amber">#D08417</color>
     <color name="widget_late">#93600F</color>
     <dimen name="widget_corner">22dp</dimen>
+    <string name="inbox_widget_name">MFC · My Inbox</string>
+    <string name="inbox_widget_description">Open conversations assigned to you in your default MFC workspace.</string>
+    <string name="inbox_label">Open conversations</string>
+    <string name="inbox_unavailable">Open MFC to refresh</string>
+    <string name="inbox_updated">Updated %1$s</string>
+    <string name="inbox_example" translatable="false">12</string>
 </resources>

@@ -28,7 +28,11 @@ class AchievementsWidget : CrmWidget() {
                     .set(AlarmManager.RTC, card.getLong("validUntil"), redraw)
             }
             val manager = AppWidgetManager.getInstance(context)
-            for (id in ids) manager.updateAppWidget(id, face(context, card, WidgetDay.isWide(manager.getAppWidgetOptions(id))))
+            for (id in ids) {
+                // Below this width the six labels fit better under the figures.
+                val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                manager.updateAppWidget(id, face(context, card, width >= 292))
+            }
         }
 
         fun face(context: Context, card: JSONObject?, wide: Boolean): RemoteViews {
@@ -52,7 +56,7 @@ class AchievementsWidget : CrmWidget() {
             views.removeAllViews(R.id.card_bars)
             val bars = card?.optJSONArray("bars").objects()
             val most = maxOf(bars.maxOfOrNull { maxOf(it.optDouble("value", 0.0), it.optDouble("recruited", 0.0)) } ?: 0.0, 1.0)
-            bars.forEachIndexed { i, bar -> views.addView(R.id.card_bars, bar(context, bar, most, i == bars.size - 1, wide)) }
+            bars.forEachIndexed { i, bar -> views.addView(R.id.card_bars, bar(context, bar, most, i == bars.size - 1)) }
             if (wide) {
                 val figures = card?.optJSONArray("figures").objects()
                 views.setViewVisibility(R.id.card_line, if (figures.isEmpty()) View.GONE else View.VISIBLE)
@@ -64,19 +68,17 @@ class AchievementsWidget : CrmWidget() {
                     })
                 }
             }
-            views.setOnClickPendingIntent(R.id.widget_root, WidgetDay.open(context, card?.words("route") ?: "/", 1))
+            views.setOnClickPendingIntent(R.id.widget_root, WidgetDay.open(context, "/achievements?widget=mine", 1))
             return views
         }
 
-        private fun bar(context: Context, bar: JSONObject, most: Double, now: Boolean, wide: Boolean): RemoteViews {
+        private fun bar(context: Context, bar: JSONObject, most: Double, now: Boolean): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_bar)
             val value = bar.optDouble("value", 0.0)
             val recruited = if (bar.has("recruited")) bar.optDouble("recruited", 0.0) else null
             rise(context, views, R.id.bar, value / most, if (now) R.drawable.widget_bar_succeeded else R.drawable.widget_bar_succeeded_past)
-            views.setViewVisibility(R.id.bar_recruited, if (recruited == null) View.GONE else View.VISIBLE)
             rise(context, views, R.id.bar_recruited, (recruited ?: 0.0) / most, if (now) R.drawable.widget_bar_recruited else R.drawable.widget_bar_recruited_past)
             views.setTextViewText(R.id.bar_label, bar.optString("label"))
-            views.setViewVisibility(R.id.bar_label, if (wide) View.VISIBLE else View.GONE)
             views.setContentDescription(R.id.bar, "${bar.optString("label")}, ${recruited?.let { "${it.toInt()} recruited, " }.orEmpty()}${value.toInt()} succeeded")
             return views
         }
@@ -85,11 +87,12 @@ class AchievementsWidget : CrmWidget() {
         private fun rise(context: Context, views: RemoteViews, id: Int, share: Double, fill: Int) {
             val above = ((1 - share) * (BAR_DP - 3)).toFloat()
             views.setViewPadding(id, 0, TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, above, context.resources.displayMetrics).toInt(), 0, 0)
+            views.setViewVisibility(id, if (share == 0.0) View.INVISIBLE else View.VISIBLE)
             views.setImageViewResource(id, fill)
         }
 
         /** The height of the bars in widget_bar.xml. */
-        private const val BAR_DP = 38
+        private const val BAR_DP = 30
     }
 
     override fun onReceive(context: Context, intent: Intent) {

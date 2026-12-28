@@ -35,6 +35,7 @@ import 'downloads.dart';
 import 'native_tabs.dart';
 import 'permissions_setup.dart';
 import 'push.dart';
+import 'widget_navigation.dart';
 
 /// A CRM path from a notification, as a full address; anything that is not
 /// a path on the CRM is refused.
@@ -156,6 +157,8 @@ class _CrmShellState extends State<CrmShell> {
   int? _chatsBadge;
   // Chats is made on the first tap, or quietly once the CRM has settled.
   Uri? _chatsStart;
+  final _widgets = WidgetNavigation();
+  bool _widgetInbox = false;
   Timer? _warm;
   bool _inChats = false;
   bool _crmBar = false, _chatsBar = false;
@@ -171,6 +174,8 @@ class _CrmShellState extends State<CrmShell> {
     PackageInfo.fromPlatform().then((p) {
       if (mounted) setState(() => _package = p);
     }).catchError((_) {});
+    final initial = widget.initialRoute;
+    if (initial != null && WidgetNavigation.recognizes(initial)) _widgets.tap(initial);
     CrmPush.instance.onOpen = _openRoute;
     unawaited(CrmPush.instance.start().then((route) {
       if (mounted && route != null) _openRoute(route);
@@ -200,12 +205,40 @@ class _CrmShellState extends State<CrmShell> {
   }
 
   void _openRoute(String route) {
-    final target = crmAddressFor(route);
-    if (target != null && mounted) _open(target);
+    if (!mounted || crmAddressFor(route) == null) return;
+    final next = _widgets.tap(route);
+    if (next == null) {
+      _show(chats: false);
+      return;
+    }
+    _deliver(next);
+  }
+
+  void _deliver(String route) {
+    final target = crmAddressFor(route)!;
+    if (route == WidgetNavigation.inbox) {
+      // A fresh document drops the old thread, history and in-memory filters.
+      _warm?.cancel();
+      setState(() {
+        _widgetInbox = true;
+        _chats = GlobalKey<_WebPaneState>();
+        _chatsStart = target;
+        _chatsBar = false;
+      });
+      _show(chats: true);
+      return;
+    }
+    _open(target);
   }
 
   /// Opens a Foorsa address in the view it belongs to, and shows that view.
   void _open(Uri target) {
+    if (CrmConfig.isCrm(target) && target.path == '/' && target.queryParameters['widget'] == 'inbox') {
+      // MFC handoff found an expired CRM cookie. Resume after actual login.
+      _widgets.loading();
+      _widgets.tap(WidgetNavigation.inbox);
+      target = Uri.parse(CrmConfig.baseUrl);
+    }
     if (_hasChats && isChatsPage(target)) {
       _openChats(target);
       return;
@@ -256,7 +289,8 @@ class _CrmShellState extends State<CrmShell> {
     setState(() {
       _tabs = tabs;
       _crmTab = active;
-      if (!_hasChats) {
+      if (_hasChats) _widgetInbox = false;
+      if (!_hasChats && !_widgetInbox) {
         // Signed out, or no MFC for this person: nobody's chats stay open.
         _chatsStart = null;
         _chatsBadge = null;
@@ -275,6 +309,16 @@ class _CrmShellState extends State<CrmShell> {
   /// What a page says about the tab bar. Null for anything else.
   Object? _aboutTabs(bool fromChats, Map<String, dynamic> message) {
     switch (message['action']) {
+      case 'widgetSession':
+        if (fromChats || !mounted) return const {'ok': false};
+        final signedIn = message['signedIn'] == true;
+        final next = _widgets.session(signedIn, expiredAchievements: message['expiredAchievements'] == true);
+        if (!signedIn) {
+          _widgetInbox = false;
+          _setTabs([], 'home');
+        }
+        if (next != null) _deliver(next);
+        return const {'ok': true};
       case 'tabs':
         if (!fromChats) _setTabs(NativeTab.read(message['tabs']), message['active']?.toString() ?? 'home');
         return const {'ok': true};
@@ -340,19 +384,22 @@ class _CrmShellState extends State<CrmShell> {
     start: start,
     chats: chats,
     package: _package,
-    hasOtherView: () => _hasChats,
+    hasOtherView: () => _hasChats || _widgetInbox,
     onChrome: (color) => _setChrome(chats, color),
     // Chats made ready out of sight never moves the page being read.
     onOther: (uri) {
       if (!chats || _inChats) _open(uri);
     },
     onAboutTabs: (message) => _aboutTabs(chats, message),
-    onReload: () => _setBar(chats, false),
+    onReload: () {
+      if (!chats) _widgets.loading();
+      _setBar(chats, false);
+    },
   );
 
   @override
   Widget build(BuildContext context) {
-    final launch = widget.initialRoute != null ? crmAddressFor(widget.initialRoute!) : null;
+    final launch = widget.initialRoute != null && !WidgetNavigation.recognizes(widget.initialRoute!) ? crmAddressFor(widget.initialRoute!) : null;
     final crm = _pane(false, launch ?? Uri.parse(CrmConfig.baseUrl));
     final chats = _chatsStart == null ? null : _pane(true, _chatsStart!);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
@@ -852,6 +899,12 @@ class _WebPaneState extends State<_WebPane> with WidgetsBindingObserver {
                 },
                 onLoadStop: (controller, url) {
                   if (controller == _controller && !_failedLoad) _lastPage = recoverableCrmPage(url);
+                  // Some WebViews do not call shouldOverrideUrlLoading for a redirect.
+                  if (widget.chats && controller == _controller && url != null &&
+                      CrmConfig.isCrm(url) && url.path == '/' && url.queryParameters['widget'] == 'inbox') {
+                    widget.onOther(url);
+                    return;
+                  }
                   _loaded(controller);
                   _readChrome();
                 },

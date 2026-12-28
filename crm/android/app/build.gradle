@@ -15,6 +15,7 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
+    testOptions.unitTests.includeAndroidResources = true
     namespace = "ma.foorsa.crm"
     // Google Play: new apps and updates must target API 36 (Android 16).
     compileSdk = Math.max(flutter.compileSdkVersion, 36)
@@ -63,6 +64,8 @@ flutter {
 }
 
 dependencies {
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.robolectric:robolectric:4.15.1"
     // Notifications (CrmMessagingService.kt). Initialised from
     // google-services.json; without the file there is no token and no push.
     implementation platform("com.google.firebase:firebase-bom:34.6.0")

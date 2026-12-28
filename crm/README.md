@@ -35,11 +35,16 @@ iPhone touch fix (`lib/src/web_view_touch.dart`, a copy of the student app's: ch
 - Colleagues and clients sound different: `team_message.wav` for the team (Android: its own channel).
 - The iPhone's previous / next / done bar never shows above the keyboard (`disableInputAccessoryView`, 1.0.10).
 - A notification tap opens its route in the app.
-- **Two widgets** on the home screen: the attendance (1.0.11) and My achievements (1.0.14). The attendance one is drawn
+- **Three widgets** show attendance, My achievements and MFC · My Inbox. The attendance one is drawn
   as the CRM's own attendance card (`phone.css` in foorsa-reward): the dot, the day's times with their checks, one button.
-  The achievements one shows the month's recruited and succeeded, six months of both and, wide, three totals; counts only, never pay or a name.
+  My achievements shows this month's recruited and succeeded above six monthly pairs ending this month.
+  The whole card opens the signed-in dashboard, even when cached figures have expired.
+  MFC shows the open count and update time for Mine in the default workspace. Tapping opens that filtered list
+  via CRM sign-in. A fresh Chats view starts with Mine and Open, without a selected thread or saved filters.
+  Both destinations wait for the CRM's widgetSession signal through sign-in. No names or previews are included. The count expires after one hour and clears on logout.
+  Release the Conversation OS inbox-count migration and route, then the CRM server and web app, before the mobile apps.
   - How they look is `ios/AttendanceWidget/WidgetFaces.swift` and `WidgetDay.kt`, `AttendanceWidget.kt`,
-    `AchievementsWidget.kt`. A pull request draws the iPhone's to a picture (the `crm-widget-pictures` artifact): look at it.
+    `AchievementsWidget.kt` and `InboxWidget.kt`. A pull request draws the iPhone's to a picture (the `crm-widget-pictures` artifact): look at it.
   - A tinted or clear home screen draws one colour, so there a shape differs from its words only by how see-through it is.
 - **The attendance widget**: the day as the CRM has it, and a tap that opens the app on the check-in camera. It records
   nothing itself.

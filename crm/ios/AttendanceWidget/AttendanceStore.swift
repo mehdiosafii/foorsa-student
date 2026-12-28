@@ -61,6 +61,17 @@ struct Achievements: Codable {
   let route: String
 }
 
+/// The server returns only the count and its sampling time. Expire after two refresh periods.
+struct InboxCount: Codable {
+  let open: Int
+  let asOf: Double
+  var updated: Date { Date(timeIntervalSince1970: asOf / 1000) }
+  var expiry: Date { updated.addingTimeInterval(3600) }
+  func current(at date: Date) -> InboxCount? {
+    open >= 0 && updated <= date && date < expiry ? self : nil
+  }
+}
+
 /// Today's attendance and the achievements, kept where both the app and its widgets can read them: a
 /// keychain item in a group of their own (an App Group would need Apple's website).
 /// The app writes what the CRM hands it; the widget reads the day again with the
@@ -69,6 +80,12 @@ struct AttendanceDay: Codable {
   var key: String?
   var moments: [AttendanceMoment]
   var achievements: Achievements?
+  var inbox: InboxCount?
+
+  func currentInbox(at date: Date) -> InboxCount? {
+    guard let key = key, !key.isEmpty else { return nil }
+    return inbox?.current(at: date)
+  }
 
   private static let endpoint = URL(string: "https://home.foorsa.ma/api/attendance-widget")!
   private static let item: [CFString: Any] = [
@@ -78,15 +95,20 @@ struct AttendanceDay: Codable {
     kSecAttrAccessGroup: "G865J7CMBG.ma.foorsa.crm.shared",
   ]
 
-  static func stored() -> AttendanceDay? {
+  static func stored() -> AttendanceDay? { storedItem()?.day }
+
+  private static func storedItem() -> (day: AttendanceDay, reference: Data)? {
     var query = item
     query[kSecReturnData] = true
+    query[kSecReturnPersistentRef] = true
     var found: CFTypeRef?
-    guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data else { return nil }
-    var day = try? JSONDecoder().decode(AttendanceDay.self, from: data)
-    let current = day?.achievements?.current()
-    day?.achievements = current
-    return day
+    guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess,
+          let values = found as? [CFString: Any],
+          let reference = values[kSecValuePersistentRef] as? Data,
+          let data = values[kSecValueData] as? Data,
+          var day = try? JSONDecoder().decode(AttendanceDay.self, from: data) else { return nil }
+    day.achievements = day.achievements?.current()
+    return (day, reference)
   }
 
   /// Nil forgets the day: signed out, or an account that no longer opens.
@@ -111,23 +133,49 @@ struct AttendanceDay: Codable {
     request.setValue(key, forHTTPHeaderField: "X-Widget-Key")
     URLSession.shared.dataTask(with: request) { data, response, _ in
       // The app may have signed somebody else in while this was on its way.
-      guard stored()?.key == key else {
+      guard let latest = storedItem(), latest.day.key == key else {
         done(stored())
         return
       }
+      // Only the app can create a keychain item. Never recreate a signed-out account
+      // or overwrite a replacement if the app switches accounts during this refresh.
+      let match = [kSecValuePersistentRef: latest.reference] as CFDictionary
       let status = (response as? HTTPURLResponse)?.statusCode
       if status == 401 {
-        store(nil)
+        SecItemDelete(match)
         done(nil)
       } else if status == 200, let data = data, var day = try? JSONDecoder().decode(AttendanceDay.self, from: data) {
         day.key = key
         // Not counted this time: the ones already here stay.
-        day.achievements = (day.achievements ?? kept.achievements)?.current()
-        store(day)
-        done(day)
+        day.achievements = (day.achievements ?? latest.day.achievements)?.current()
+        if let encoded = try? JSONEncoder().encode(day) {
+          SecItemUpdate(match, [kSecValueData: encoded] as CFDictionary)
+        }
+        done(stored())
       } else {
-        done(kept)
+        done(latest.day)
       }
     }.resume()
+  }
+}
+
+/// Shared by WidgetKit and the app. The public scheme accepts only widget destinations.
+enum WidgetLink {
+  static let achievements = "/achievements?widget=mine"
+  static let inbox = "/api/conversation-os/open?next=/workspace/~/my-open"
+
+  static func url(_ route: String?) -> URL? {
+    var parts = URLComponents(string: "foorsacrm://open")
+    parts?.queryItems = [URLQueryItem(name: "route", value: route ?? "/")]
+    return parts?.url
+  }
+
+  static func destination(_ url: URL) -> String? {
+    guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+          parts.scheme == "foorsacrm", parts.host == "open", parts.path.isEmpty,
+          let items = parts.queryItems, items.count == 1, items[0].name == "route",
+          let route = items[0].value else { return nil }
+    if route == "/achievements" { return achievements }
+    return [achievements, inbox, "/", "/attendance-check-in"].contains(route) ? route : nil
   }
 }

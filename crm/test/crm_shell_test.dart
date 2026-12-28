@@ -8,6 +8,15 @@ import 'package:foorsa_crm/src/native_tabs.dart';
 import 'package:foorsa_crm/src/permissions_setup.dart';
 
 void main() {
+  test('an inbox widget tap keeps the Mine + Open destination through CRM sign-in', () {
+    const path = '/api/conversation-os/open?next=/workspace/~/my-open';
+    final target = crmAddressFor(path)!;
+    expect(target.queryParameters['next'], '/workspace/~/my-open');
+    expect(isChatsPage(target), isTrue);
+    expect(belongsInOtherView(target, inChats: false), isTrue);
+    expect(belongsInOtherView(target, inChats: true), isFalse);
+  });
+
   group('the tab bar', () {
     test('reads what the CRM reports and leaves out the rest', () {
       final tabs = NativeTab.read([

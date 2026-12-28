@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:description="@string/inbox_widget_description"
+    android:initialLayout="@layout/inbox_widget"
+    android:minWidth="130dp"
+    android:minHeight="130dp"
+    android:minResizeWidth="130dp"
+    android:minResizeHeight="125dp"
+    android:previewLayout="@layout/inbox_widget"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen"
+    tools:targetApi="s" />
