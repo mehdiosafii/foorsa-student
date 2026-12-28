@@ -49,6 +49,15 @@ struct Achievements: Codable {
   /// The month and its two figures, recruited then succeeded (1.0.15).
   var month: String?
   var pair: [Figure]?
+  var validFrom: Double?
+  var validUntil: Double?
+
+  // Old cards have no year or expiry and cannot be safely reused.
+  func current(at date: Date = Date()) -> Achievements? {
+    let now = date.timeIntervalSince1970 * 1000
+    guard let start = validFrom, let end = validUntil, start <= now, now < end else { return nil }
+    return self
+  }
   let route: String
 }
 
@@ -74,7 +83,10 @@ struct AttendanceDay: Codable {
     query[kSecReturnData] = true
     var found: CFTypeRef?
     guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data else { return nil }
-    return try? JSONDecoder().decode(AttendanceDay.self, from: data)
+    var day = try? JSONDecoder().decode(AttendanceDay.self, from: data)
+    let current = day?.achievements?.current()
+    day?.achievements = current
+    return day
   }
 
   /// Nil forgets the day: signed out, or an account that no longer opens.
@@ -110,7 +122,7 @@ struct AttendanceDay: Codable {
       } else if status == 200, let data = data, var day = try? JSONDecoder().decode(AttendanceDay.self, from: data) {
         day.key = key
         // Not counted this time: the ones already here stay.
-        day.achievements = day.achievements ?? kept.achievements
+        day.achievements = (day.achievements ?? kept.achievements)?.current()
         store(day)
         done(day)
       } else {

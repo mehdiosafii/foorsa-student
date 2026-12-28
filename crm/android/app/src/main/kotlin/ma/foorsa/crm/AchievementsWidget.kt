@@ -1,6 +1,9 @@
 package ma.foorsa.crm
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.Intent
 import android.content.Context
 import android.util.TypedValue
 import android.view.View
@@ -12,9 +15,18 @@ import org.json.JSONObject
 /** Somebody's own figures of the month on the home screen, as My achievements counts them; a tap opens that page. */
 class AchievementsWidget : CrmWidget() {
     companion object {
+        private const val ROLLOVER = "ma.foorsa.crm.ACHIEVEMENTS_ROLLOVER"
+
         fun draw(context: Context, ids: IntArray) {
             if (ids.isEmpty()) return
-            val card = WidgetDay.read(context)?.optJSONObject("achievements")
+            val card = WidgetDay.currentAchievements(WidgetDay.read(context))
+            // Request a redraw even offline. Periodic widget updates also check expiry if Android delays the alarm.
+            if (card != null) {
+                val intent = Intent(context, AchievementsWidget::class.java).setAction(ROLLOVER)
+                val redraw = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+                context.getSystemService(AlarmManager::class.java)
+                    .set(AlarmManager.RTC, card.getLong("validUntil"), redraw)
+            }
             val manager = AppWidgetManager.getInstance(context)
             for (id in ids) manager.updateAppWidget(id, face(context, card, WidgetDay.isWide(manager.getAppWidgetOptions(id))))
         }
@@ -78,6 +90,12 @@ class AchievementsWidget : CrmWidget() {
 
         /** The height of the bars in widget_bar.xml. */
         private const val BAR_DP = 38
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != ROLLOVER) return super.onReceive(context, intent)
+        val ids = WidgetDay.ids(context, AchievementsWidget::class.java)
+        if (ids.isNotEmpty()) onUpdate(context, AppWidgetManager.getInstance(context), ids)
     }
 
     override fun redraw(context: Context, ids: IntArray) = draw(context, ids)

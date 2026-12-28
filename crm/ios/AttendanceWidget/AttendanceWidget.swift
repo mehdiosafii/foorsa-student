@@ -33,7 +33,7 @@ struct AchievementsWidget: Widget {
       }
     }
     .configurationDisplayName("My achievements")
-    .description("Your results this month and the months before.")
+    .description("Applicants recruited and succeeded this month.")
     .supportedFamilies([.systemSmall, .systemMedium])
   }
 }
@@ -86,8 +86,9 @@ struct AchievementsProvider: TimelineProvider {
   /// Invented figures, for the phone's list of widgets.
   private static let sample = Achievements(
     title: "My achievements", value: "12", label: "Succeeded this month",
-    bars: zip(["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], [6, 9, 7, 11, 8, 12]).map { .init(label: $0.0, value: $0.1) },
-    figures: [("Applicants", "86"), ("In progress", "41"), ("Succeeded", "32")].map { .init(label: $0.0, value: $0.1) }, route: "/")
+    bars: [.init(label: "Dec", value: 12, recruited: 18)], figures: [], month: "December",
+    pair: [.init(label: "Recruited", value: "18"), .init(label: "Succeeded", value: "12")],
+    route: "/achievements")
 
   func placeholder(in context: Context) -> AchievementsEntry {
     AchievementsEntry(date: Date(), card: Self.sample)
@@ -100,7 +101,16 @@ struct AchievementsProvider: TimelineProvider {
   func getTimeline(in context: Context, completion: @escaping (Timeline<AchievementsEntry>) -> Void) {
     AttendanceDay.refreshed { day in
       let now = Date()
-      completion(Timeline(entries: [AchievementsEntry(date: now, card: day?.achievements)], policy: .after(now.addingTimeInterval(60 * 60))))
+      let card = day?.achievements?.current(at: now)
+      var entries = [AchievementsEntry(date: now, card: card)]
+      var refresh = now.addingTimeInterval(60 * 60)
+      if let end = card?.validUntil {
+        // WidgetKit may defer a network refresh. Clear the old month even offline.
+        let expiry = Date(timeIntervalSince1970: end / 1000)
+        entries.append(AchievementsEntry(date: expiry, card: nil))
+        refresh = min(refresh, expiry)
+      }
+      completion(Timeline(entries: entries, policy: .after(refresh)))
     }
   }
 }

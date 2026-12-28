@@ -139,16 +139,6 @@ struct AchievementsFace: View {
             Bars(bars: card.bars, words: true, look: look).frame(maxWidth: .infinity)
           }
           .frame(maxHeight: .infinity)
-          Rectangle().fill(look.line).frame(height: 1).padding(.vertical, 8)
-          HStack(alignment: .top, spacing: 0) {
-            ForEach(card.figures.indices, id: \.self) { i in
-              VStack(alignment: .leading, spacing: 0) {
-                Text(card.figures[i].value).font(.system(size: 15, weight: .semibold).monospacedDigit()).foregroundColor(look.ink)
-                Text(card.figures[i].label).font(.system(size: 11)).foregroundColor(look.soft)
-              }
-              .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
-            }
-          }
         } else {
           figure(card)
           Spacer(minLength: 6)
@@ -200,7 +190,7 @@ struct AchievementsFace: View {
   }
 }
 
-/// The last months, recruited beside succeeded, this month at full strength.
+/// Recruited beside succeeded for the current month.
 private struct Bars: View {
   let bars: [Achievements.Bar]
   let words: Bool
