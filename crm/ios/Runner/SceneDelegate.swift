@@ -20,9 +20,7 @@ class SceneDelegate: FlutterSceneDelegate {
   /// asks for opens as a tapped notification's does.
   private func openWidgetPage(_ contexts: Set<UIOpenURLContext>) {
     for context in contexts {
-      guard let parts = URLComponents(url: context.url, resolvingAgainstBaseURL: false),
-            parts.scheme == "foorsacrm", parts.host == "open",
-            let route = parts.queryItems?.first(where: { $0.name == "route" })?.value else { continue }
+      guard let route = WidgetLink.destination(context.url) else { continue }
       PushBridge.shared.tapped(["route": route])
     }
   }

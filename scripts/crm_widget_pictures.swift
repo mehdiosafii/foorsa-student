@@ -45,6 +45,13 @@ struct Sheet: View {
           pane(338, look, AttendanceFace(moment: days[i], wide: true, look: look, mark: mark))
         }
       }
+      ForEach([12, 0, -1], id: \.self) { count in
+        let item = count < 0 ? nil : InboxCount(open: count, asOf: 1798446600000)
+        HStack(spacing: 14) {
+          pane(158, look, InboxFace(card: item, signedIn: count >= 0, wide: false, look: look))
+          pane(338, look, InboxFace(card: item, signedIn: count >= 0, wide: true, look: look))
+        }
+      }
       ForEach(cards.indices, id: \.self) { i in
         HStack(spacing: 14) {
           pane(158, look, AchievementsFace(card: cards[i], wide: false, look: look, mark: mark))

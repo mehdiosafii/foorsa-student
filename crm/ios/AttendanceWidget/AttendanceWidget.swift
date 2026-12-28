@@ -6,6 +6,7 @@ struct FoorsaWidgets: WidgetBundle {
   var body: some Widget {
     AttendanceWidget()
     AchievementsWidget()
+    InboxWidget()
   }
 }
 
@@ -28,12 +29,12 @@ struct AttendanceWidget: Widget {
 struct AchievementsWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: "AchievementsWidget", provider: AchievementsProvider()) { entry in
-      WidgetFrame(route: entry.card?.route) { wide, look in
+      WidgetFrame(route: WidgetLink.achievements) { wide, look in
         AchievementsFace(card: entry.card, wide: wide, look: look, mark: foorsaMark)
       }
     }
     .configurationDisplayName("My achievements")
-    .description("Applicants recruited and succeeded this month.")
+    .description("This month’s figures and six months of recruitment and success.")
     .supportedFamilies([.systemSmall, .systemMedium])
   }
 }
@@ -86,7 +87,8 @@ struct AchievementsProvider: TimelineProvider {
   /// Invented figures, for the phone's list of widgets.
   private static let sample = Achievements(
     title: "My achievements", value: "12", label: "Succeeded this month",
-    bars: [.init(label: "Dec", value: 12, recruited: 18)], figures: [], month: "December",
+    bars: [("Jul", 4, 12), ("Aug", 10, 16), ("Sep", 5, 8), ("Oct", 7, 14), ("Nov", 8, 10), ("Dec", 12, 18)]
+      .map { .init(label: $0.0, value: Double($0.1), recruited: Double($0.2)) }, figures: [], month: "December",
     pair: [.init(label: "Recruited", value: "18"), .init(label: "Succeeded", value: "12")],
     route: "/achievements")
 
@@ -115,18 +117,61 @@ struct AchievementsProvider: TimelineProvider {
   }
 }
 
+struct InboxWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "InboxWidget", provider: InboxProvider()) { entry in
+      WidgetFrame(route: WidgetLink.inbox) { wide, look in
+        InboxFace(card: entry.card, signedIn: entry.signedIn, wide: wide, look: look)
+      }
+    }
+    .configurationDisplayName("MFC · My Inbox")
+    .description("Open conversations assigned to you in your default MFC workspace.")
+    .supportedFamilies([.systemSmall, .systemMedium])
+  }
+}
+
+struct InboxEntry: TimelineEntry {
+  let date: Date
+  let card: InboxCount?
+  let signedIn: Bool
+}
+
+struct InboxProvider: TimelineProvider {
+  func placeholder(in context: Context) -> InboxEntry {
+    let now = Date()
+    return InboxEntry(date: now, card: InboxCount(open: 12, asOf: now.timeIntervalSince1970 * 1000), signedIn: true)
+  }
+
+  func getSnapshot(in context: Context, completion: @escaping (InboxEntry) -> Void) {
+    completion(context.isPreview ? placeholder(in: context) : entry(Date()))
+  }
+
+  private func entry(_ date: Date) -> InboxEntry {
+    let day = AttendanceDay.stored()
+    return InboxEntry(date: date, card: day?.currentInbox(at: date), signedIn: day?.key?.isEmpty == false)
+  }
+
+  func getTimeline(in context: Context, completion: @escaping (Timeline<InboxEntry>) -> Void) {
+    AttendanceDay.refreshed { _ in
+      let now = Date()
+      let current = entry(now)
+      var entries = [current]
+      var refresh = now.addingTimeInterval(1800)
+      if let expiry = current.card?.expiry {
+        entries.append(InboxEntry(date: expiry, card: nil, signedIn: true))
+        refresh = min(refresh, expiry)
+      }
+      completion(Timeline(entries: entries, policy: .after(refresh)))
+    }
+  }
+}
+
 /// What every widget here has: the phone's theme, its tint, the ground and the page a tap opens.
 private struct WidgetFrame<Face: View>: View {
   let route: String?
   @ViewBuilder let face: (Bool, WidgetLook) -> Face
   @Environment(\.colorScheme) private var scheme
   @Environment(\.widgetFamily) private var family
-
-  private var link: URL? {
-    var parts = URLComponents(string: "foorsacrm://open")
-    parts?.queryItems = [URLQueryItem(name: "route", value: route ?? "/")]
-    return parts?.url
-  }
 
   var body: some View {
     let look = WidgetLook(dark: scheme == .dark)
@@ -137,7 +182,8 @@ private struct WidgetFrame<Face: View>: View {
         face(family == .systemMedium, look)
       }
     }
-    .widgetURL(link)
+    .contentShape(Rectangle())
+    .widgetURL(WidgetLink.url(route))
     .modifier(WidgetGround(colour: look.ground))
   }
 }

@@ -5,10 +5,10 @@
     android:layout_weight="1"
     android:gravity="center_horizontal"
     android:orientation="vertical">
-    <!-- 38dp is BAR_DP in AchievementsWidget.kt. -->
+    <!-- 30dp is BAR_DP in AchievementsWidget.kt. -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="38dp"
+        android:layout_height="30dp"
         android:layout_marginStart="2.5dp"
         android:layout_marginEnd="2.5dp"
         android:orientation="horizontal">
@@ -36,6 +36,6 @@
         android:includeFontPadding="false"
         android:maxLines="1"
         android:textColor="@color/widget_quiet"
-        android:textSize="9.5sp"
+        android:textSize="8sp"
         android:layout_marginTop="3dp" />
 </LinearLayout>

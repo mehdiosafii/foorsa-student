@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// How the two widgets look, apart from WidgetKit, so that CI can draw them to
+/// How the widgets look, apart from WidgetKit, so that CI can draw them to
 /// pictures on a Mac (scripts/crm_widget_pictures.swift). The attendance one is
 /// the CRM's own attendance card (components/phone/phone.css in foorsa-reward).
 struct WidgetLook {
@@ -142,7 +142,7 @@ struct AchievementsFace: View {
         } else {
           figure(card)
           Spacer(minLength: 6)
-          Bars(bars: card.bars, words: false, look: look).frame(maxHeight: 40)
+          Bars(bars: card.bars, words: false, look: look).frame(maxHeight: 42)
         }
       } else {
         Text("My achievements").font(.system(size: 15, weight: .semibold)).foregroundColor(look.ink)
@@ -190,7 +190,7 @@ struct AchievementsFace: View {
   }
 }
 
-/// Recruited beside succeeded for the current month.
+/// The current month follows the five previous months.
 private struct Bars: View {
   let bars: [Achievements.Bar]
   let words: Bool
@@ -198,7 +198,7 @@ private struct Bars: View {
 
   var body: some View {
     let most = max(bars.flatMap { [$0.value, $0.recruited ?? 0] }.max() ?? 0, 1)
-    HStack(alignment: .bottom, spacing: words ? 6 : 5) {
+    HStack(alignment: .bottom, spacing: words ? 4 : 2) {
       ForEach(bars.indices, id: \.self) { i in
         let now = i == bars.count - 1
         VStack(spacing: 2) {
@@ -210,9 +210,8 @@ private struct Bars: View {
             .opacity(now ? 1 : 0.5)
             .frame(maxHeight: .infinity, alignment: .bottom)
           }
-          if words {
-            Text(bars[i].label).font(.system(size: 9.5, weight: now ? .semibold : .regular)).foregroundColor(now ? look.ink : look.soft)
-          }
+          Text(bars[i].label).font(.system(size: words ? 9.5 : 8, weight: now ? .semibold : .regular))
+            .foregroundColor(now ? look.ink : look.soft)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
@@ -222,6 +221,39 @@ private struct Bars: View {
   }
 
   private func bar(_ share: Double, _ height: CGFloat, _ colour: Color) -> some View {
-    RoundedRectangle(cornerRadius: 2).fill(colour).frame(height: max(2.5, height * share))
+    RoundedRectangle(cornerRadius: 2).fill(colour).frame(height: share == 0 ? 0 : max(2.5, height * share))
+  }
+}
+
+struct InboxFace: View {
+  let card: InboxCount?
+  let signedIn: Bool
+  let wide: Bool
+  let look: WidgetLook
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      HStack(spacing: 5) {
+        Image(systemName: "tray.fill").foregroundColor(look.full ? look.series(0) : look.ink)
+        Text("MFC · My Inbox").foregroundColor(look.soft)
+        Spacer(minLength: 0)
+        if wide { Image(systemName: "arrow.up.right").foregroundColor(look.soft) }
+      }.font(.system(size: 13, weight: .semibold))
+      Spacer(minLength: 2)
+      Text(card.map { String($0.open) } ?? "—")
+        .font(.system(size: wide ? 46 : 38, weight: .bold).monospacedDigit()).foregroundColor(look.full ? look.series(0) : look.ink)
+        .privacySensitive()
+      Text("Open conversations").font(.system(size: wide ? 16 : 12, weight: .semibold)).foregroundColor(look.ink)
+      Spacer(minLength: 2)
+      Group {
+        if let card = card {
+          Text("Updated \(card.updated, style: .time)")
+        } else {
+          Text(signedIn ? "Open MFC to refresh" : "Open Foorsa CRM to sign in").lineLimit(2)
+        }
+      }.font(.system(size: 11)).foregroundColor(look.soft)
+    }
+    .lineLimit(1).minimumScaleFactor(0.75)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 }

@@ -14,14 +14,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * What the two home screen widgets draw: today's attendance and the
- * achievements of the month, as the CRM has them.
+ * Today's attendance, monthly achievements and the personal MFC open count.
  *
  * The page hands it over after each clock-in ("attendanceWidget" on the push
  * channel); every half hour a widget reads it again by itself with the key in
  * it, which reads one person's figures and records nothing
- * (attendanceWidget.service.ts in foorsa-reward). Every word is the CRM's
- * (shared/attendanceWidget.ts and shared/achievementsWidget.ts there).
+ * (attendanceWidget.service.ts in foorsa-reward).
  */
 object WidgetDay {
     private const val ENDPOINT = "https://home.foorsa.ma/api/attendance-widget"
@@ -33,11 +31,13 @@ object WidgetDay {
         AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, widget))
 
     /** The day as JSON from the CRM; null forgets it (signed out). False when it is not a day. */
+    @Synchronized
     fun store(context: Context, day: String?): Boolean {
         val ok = day == null || try { JSONObject(day).has("moments") } catch (_: Exception) { false }
         kept(context).edit().putString(DAY, if (ok) day else null).commit()
         AttendanceWidget.draw(context, ids(context, AttendanceWidget::class.java))
         AchievementsWidget.draw(context, ids(context, AchievementsWidget::class.java))
+        InboxWidget.draw(context, ids(context, InboxWidget::class.java))
         return ok
     }
 
@@ -77,14 +77,16 @@ object WidgetDay {
             val status = connection.responseCode
             val body = if (status == 200) connection.inputStream.bufferedReader().use { it.readText() } else null
             // The app may have signed somebody else in while this was on its way.
-            val before = read(context)
-            if (before?.optString("key") != key) return
-            if (status == 401) store(context, null)
-            else if (body != null) {
-                val day = JSONObject(body).put("key", key)
-                // Not counted this time: the achievements already here stay.
-                if (!day.has("achievements")) currentAchievements(before)?.let { day.put("achievements", it) }
-                store(context, day.toString())
+            synchronized(this) {
+                val before = read(context)
+                if (before?.optString("key") != key) return
+                if (status == 401) store(context, null)
+                else if (body != null) {
+                    val day = JSONObject(body).put("key", key)
+                    // Not counted this time: the achievements already here stay.
+                    if (!day.has("achievements")) currentAchievements(before)?.let { day.put("achievements", it) }
+                    store(context, day.toString())
+                }
             }
         } finally {
             connection.disconnect()
