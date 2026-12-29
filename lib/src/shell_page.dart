@@ -605,6 +605,24 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
 
   /// The page the student was on, not the start page: loading Home here sent
   /// a student back to Home after any failed or interrupted load.
+  // A deliberate tap can recover a stalled renderer immediately. Keep the
+  // periodic retry conservative so slow connections have time to finish.
+  DateTime? _lastManualRetry;
+  void _retryNow() {
+    if (!mounted || !_loadFailed || _recovery.restartPending ||
+        !appCanDraw(WidgetsBinding.instance.lifecycleState)) return;
+    final now = DateTime.now();
+    final previous = _lastManualRetry;
+    if (previous != null && now.difference(previous) < const Duration(seconds: 3)) return;
+    _lastManualRetry = now;
+    if (_controller == null || _reloadWatch != null || _loadStartedAt != null) {
+      _loadStartedAt = null;
+      _rebuildWebView();
+    } else {
+      _retry();
+    }
+  }
+
   void _retry() {
     if (_recovery.restartPending || _reloadWatch != null || !appCanDraw(WidgetsBinding.instance.lifecycleState)) return;
     final controller = _controller;
@@ -648,7 +666,11 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
     _presence.lifecycleChanged(state);
     _startWatch.lifecycleChanged(state);
     _reloadWatch?.lifecycleChanged(state);
-    if (_recovery.restartPending) unawaited(_resumePage(state));
+    if (_recovery.restartPending) {
+      unawaited(_resumePage(state));
+    } else if (state == AppLifecycleState.resumed && _loadFailed) {
+      _retry();
+    }
   }
 
   void _stopReloadWatch([InAppWebViewController? source]) {
@@ -715,6 +737,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   void _exitOffline() {
     _retryTimer?.cancel();
     _retryTimer = null;
+    _lastManualRetry = null;
     if (_loadFailed) setState(() => _loadFailed = false);
   }
 
@@ -1622,6 +1645,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                   _recovery.notePage(url, trusted: _isTrustedPortal(url));
                 },
                 onLoadStart: (controller, url) {
+                  if (!mounted || !identical(controller.platform, _controller?.platform)) return;
                   _pushOpen.seen(url);
                   _stopReloadWatch(controller);
                   _updateChatViewport(url);
@@ -1630,17 +1654,21 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                   _scannerNonce = _newScannerNonce();
                 },
                 onLoadStop: (controller, url) async {
+                  if (!mounted || !identical(controller.platform, _controller?.platform)) return;
                   _stopReloadWatch(controller);
                   _loadStartedAt = null;
+                  if (_errorThisLoad) return;
+                  _recovery.notePage(url, trusted: _isTrustedPortal(url));
+                  _exitOffline();
                   await _openPushChat();
+                  if (!mounted || !identical(controller.platform, _controller?.platform)) return;
                   // A choice made in the onboarding while this page loaded.
                   if (ShellLanguage.instance.handOver != null) {
                     unawaited(_handLanguageToPortal(refreshScript: false));
                   }
                   if (_loader.showing) setState(_loader.pageLoaded);
                   if (!_errorThisLoad) {
-                    _recovery.notePage(url, trusted: _isTrustedPortal(url));
-                    _exitOffline();
+
                     try {
                       await _publishScannerNonce(controller);
                     } catch (_) {
@@ -1650,6 +1678,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                   }
                 },
                 onReceivedError: (controller, request, error) {
+                  if (!mounted || !identical(controller.platform, _controller?.platform)) return;
                   // A load the app or the page stopped on purpose (a download,
                   // a link handed to another app, a newer navigation) is not
                   // being offline (web_view_recovery.dart).
@@ -1735,7 +1764,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                 },
               ),
             if (_loadFailed)
-              ShellOfflineScreen(onRetry: _retry, dark: _isDark(context)),
+              ShellOfflineScreen(onRetry: _retryNow, dark: _isDark(context)),
           ],
         ),
       ),
