@@ -4,6 +4,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:foorsa_student/src/student_push.dart';
 
 void main() {
+  test('remote and local rep taps preserve only a validated conversation', () {
+    const id = '11111111-1111-4111-8111-111111111111';
+    const data = {'type':'student_rep_chat', 'route':'/contact/chat', 'conversationId':id};
+    expect(chatPushRoute(data), '/contact/chat?client=$id');
+    expect(localChatRoute(chatPushRoute(data)), '/contact/chat?client=$id');
+    expect(chatPushRoute({...data, 'route':'https://example.org'}), isNull);
+    expect(chatPushRoute({...data, 'conversationId':''}), isNull);
+    expect(localChatRoute('/contact/chat?client=$id&other=1'), isNull);
+  });
+
   test('a banner the app shows itself is presented on iOS 14 and later', () {
     // presentAlert alone shows nothing since iOS 14: the banner and the list need their own flags.
     expect(foregroundBannerDetails.presentBanner, isTrue);

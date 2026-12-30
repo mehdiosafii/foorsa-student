@@ -115,6 +115,7 @@ import flutter_callkit_incoming
       let type = input["type"] as? String, let route = input["route"] as? String {
       var tapped = ["type": type, "route": route]
       if let event = input["eventId"] as? String { tapped["eventId"] = event }
+      if let conversation = input["conversationId"] as? String { tapped["conversationId"] = conversation }
       tappedNotification = tapped
       pushChannel?.invokeMethod("notificationTapped", arguments: nil)
     }

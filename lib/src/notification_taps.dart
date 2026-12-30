@@ -36,6 +36,15 @@ class NotificationTaps {
   void dispose() => _channel.setMethodCallHandler(null);
 }
 
+bool matchesPushPage(String route, Uri? url) {
+  final requested = Uri.parse(route);
+  if (url == null || url.path != requested.path) return false;
+  if (requested.path == '/contact/chat') {
+    return url.queryParameters['client'] == requested.queryParameters['client'];
+  }
+  return requested.queryParameters.entries.every((e) => url.queryParameters[e.key] == e.value);
+}
+
 /// A page asked for from outside the web view (a tapped notification), until
 /// the web view is seen going there. A load asked for while the web view is
 /// starting can be acknowledged and never start: it is asked again when
@@ -44,6 +53,7 @@ class PendingPage {
   static const maxAttempts = 3;
   String? _route;
   int _attempts = 0;
+  String? get pending => _route;
 
   void ask(String route) {
     _route = route;
@@ -57,8 +67,8 @@ class PendingPage {
     return _route;
   }
 
-  /// The web view is on, or on its way to, [url].
+  /// A trusted page has finished loading.
   void seen(Uri? url) {
-    if (_route != null && url?.path == Uri.parse(_route!).path) _route = null;
+    if (_route != null && matchesPushPage(_route!, url)) _route = null;
   }
 }

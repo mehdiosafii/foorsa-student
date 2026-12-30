@@ -75,8 +75,8 @@ void main() {
   });
 
   StudentPush service(PushPlatform phone, {Duration fcmWait = const Duration(seconds: 2)}) => StudentPush(
-        openChat: () async {},
-        chatIsVisible: () async => false,
+        openChat: (_) async {},
+        chatIsVisible: (_) async => false,
         openUpdate: (_) async {},
         openCalendar: () async {},
         platform: phone,
