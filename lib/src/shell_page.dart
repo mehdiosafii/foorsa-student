@@ -1399,7 +1399,9 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                           android: Platform.isAndroid,
                           hybridComposition: _webViewHybrid,
                           covered: _covered),
-                      child: InAppWebView(
+                      child: labelPortalView(
+                        android: Platform.isAndroid,
+                        child: InAppWebView(
                 // A new one after Android's render process is gone (_webViewDied).
                 key: ValueKey<int>(_webViewGeneration),
                 // The page takes every touch at once: held in Flutter's
@@ -1748,8 +1750,9 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                   await _openExternally(uri);
                   return NavigationActionPolicy.CANCEL;
                 },
-              ),
-                  ),
+                        ),
+                      ),
+                    ),
             ),
             if (!_loaderRemoved)
               // Neither drawn nor animated while the first-launch onboarding

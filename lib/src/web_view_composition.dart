@@ -35,6 +35,15 @@ library;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'config.dart';
+
+/// Android's PlatformViewLink puts a focusable Flutter node around the
+/// WebView. Name that node without merging or hiding the web content.
+Widget labelPortalView({required bool android, required Widget child}) =>
+    android
+        ? Semantics(container: true, label: AppConfig.appName, child: child)
+        : child;
+
 /// Whether the Android web view is given an offscreen layer of its own: the
 /// plugin's `hardwareAcceleration` setting. Never.
 ///
