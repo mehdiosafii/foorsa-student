@@ -130,15 +130,15 @@ class ShellPage extends StatefulWidget {
 class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   final PendingPage _pushOpen = PendingPage();
   late final StudentPush _push = StudentPush(
-    openChat: () async {
-      _pushOpen.ask('/contact/chat');
+    openChat: (route) async {
+      _pushOpen.ask(route);
       await _openPushChat();
     },
     openUpdate: (route) async { _pushOpen.ask(route); await _openPushChat(); },
     openCalendar: () async { _pushOpen.ask('/calendar'); await _openPushChat(); },
-    chatIsVisible: () async {
+    chatIsVisible: (route) async {
       final url = await _controller?.getUrl();
-      return _isTrustedPortal(url) && url?.path == '/contact/chat';
+      return _isTrustedPortal(url) && matchesPushPage(route, url);
     },
   );
   Future<void> _openPushChat() async {
@@ -610,7 +610,9 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   DateTime? _lastManualRetry;
   void _retryNow() {
     if (!mounted || !_loadFailed || _recovery.restartPending ||
-        !appCanDraw(WidgetsBinding.instance.lifecycleState)) return;
+        !appCanDraw(WidgetsBinding.instance.lifecycleState)) {
+      return;
+    }
     final now = DateTime.now();
     final previous = _lastManualRetry;
     if (previous != null && now.difference(previous) < const Duration(seconds: 3)) return;
@@ -1236,7 +1238,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
           unawaited(_republishScannerNonce());
           return {'token': null, 'status': 'pending', 'reason': 'session'};
         }
-        return _push.token();
+        return {...await _push.token(), 'repChatPush': true};
       // Where this phone stands, without asking anything: the portal's
       // Settings row (On, Off, Not set up yet).
       case 'pushStatus':
@@ -1413,7 +1415,9 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                   if (_languageScript() case final language?) language,
                 ]),
                 // The start page, or after a rebuild the page the student was on.
-                initialUrlRequest: URLRequest(url: WebUri(_recovery.pageToReload().toString())),
+                initialUrlRequest: URLRequest(url: WebUri((_pushOpen.pending == null
+                    ? _recovery.pageToReload()
+                    : Uri.parse(AppConfig.baseUrl).resolve(_pushOpen.pending!)).toString())),
                 initialSettings: InAppWebViewSettings(
                   // The portal is remote; no file:// page is ever loaded, and
                   // uploads come back as data URLs from the native picker.
@@ -1640,13 +1644,11 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                 },
                 onUpdateVisitedHistory: (controller, url, isReload) {
                   // React Router navigation does not trigger onLoadStart.
-                  _pushOpen.seen(url);
                   _updateChatViewport(url);
                   _recovery.notePage(url, trusted: _isTrustedPortal(url));
                 },
                 onLoadStart: (controller, url) {
                   if (!mounted || !identical(controller.platform, _controller?.platform)) return;
-                  _pushOpen.seen(url);
                   _stopReloadWatch(controller);
                   _updateChatViewport(url);
                   _errorThisLoad = false;
@@ -1658,6 +1660,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                   _stopReloadWatch(controller);
                   _loadStartedAt = null;
                   if (_errorThisLoad) return;
+                  if (_isTrustedPortal(url)) _pushOpen.seen(url);
                   _recovery.notePage(url, trusted: _isTrustedPortal(url));
                   _exitOffline();
                   await _openPushChat();

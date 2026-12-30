@@ -5,6 +5,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:foorsa_student/src/notification_taps.dart';
 
 void main() {
+  test('a cold start must finish the exact lead route, even after another tap', () {
+    final page = PendingPage();
+    const first = '/contact/chat?client=11111111-1111-4111-8111-111111111111';
+    const second = '/contact/chat?client=22222222-2222-4222-8222-222222222222';
+    page.ask(first);
+    expect(page.pending, first);
+    page.seen(Uri.parse('/contact/chat'));
+    expect(page.take(), first);
+    page.ask(second);
+    page.seen(Uri.parse(first));
+    expect(page.take(), second);
+    page.seen(Uri.parse(second));
+    expect(page.take(), isNull);
+    expect(matchesPushPage('/contact/chat', Uri.parse(first)), isFalse);
+  });
+
   final messenger = TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
   const channel = MethodChannel('ma.foorsa.student/push');
   const chat = {'type': 'student_chat', 'route': '/contact/chat'};

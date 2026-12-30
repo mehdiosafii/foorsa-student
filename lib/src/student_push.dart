@@ -35,6 +35,29 @@ Future<void> studentFirebaseBackground(RemoteMessage message) async {
 bool isStudentChatPush(Map<String, dynamic> data) =>
     data['type'] == 'student_chat' && data['route'] == '/contact/chat';
 
+// Build the path here. Never pass a remote URL through to the WebView.
+final _conversationId = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+
+String? chatPushRoute(Map<String, dynamic> data) {
+  if (isStudentChatPush(data)) return '/contact/chat';
+  final id = data['conversationId'];
+  if (data['type'] != 'student_rep_chat' || data['route'] != '/contact/chat' ||
+      id is! String || !_conversationId.hasMatch(id)) {
+    return null;
+  }
+  return '/contact/chat?client=${id.toLowerCase()}';
+}
+
+String? localChatRoute(String? payload) {
+  if (payload == '/contact/chat') return payload;
+  const prefix = '/contact/chat?client=';
+  if (payload == null || !payload.startsWith(prefix)) return null;
+  return chatPushRoute({'type': 'student_rep_chat', 'route': '/contact/chat',
+    'conversationId': payload.substring(prefix.length)});
+}
+
+const pushLeadBody = Words('New message from a lead.', 'Nouveau message d’un prospect.', 'رسالة جديدة من عميل محتمل.');
+
 /// What the app's own notifications say, in the student's language, and
 /// what the phone's settings call their channels.
 const pushTitle = Words('Foorsa', 'Foorsa', 'فرصة');
@@ -209,8 +232,8 @@ class StudentPush {
   final Future<Directory> Function() _directory;
   final Future<void> Function(String route) openUpdate;
   final Future<void> Function() openCalendar;
-  final Future<void> Function() openChat;
-  final Future<bool> Function() chatIsVisible;
+  final Future<void> Function(String route) openChat;
+  final Future<bool> Function(String route) chatIsVisible;
   final PushProblems _problems;
   late final PushRegistration _registration;
   late final bool _isIOS;
@@ -315,10 +338,11 @@ class StudentPush {
           await showStudentCall(message.data);
           return;
         }
-        final chat = isStudentChatPush(message.data);
+        final route = chatPushRoute(message.data);
+        final chat = route != null;
         final test = isStudentTestPush(message.data);
         final update = studentUpdateRoute(message.data);
-        if ((!chat && !test && update == null) || (chat && await chatIsVisible()) || _disposed || !_localReady) {
+        if ((!chat && !test && update == null) || (route != null && await chatIsVisible(route)) || _disposed || !_localReady) {
           return;
         }
         final language = _language;
@@ -326,7 +350,7 @@ class StudentPush {
           id: (message.data['eventId'] ?? message.data['messageId'] ?? message.messageId ?? '').hashCode &
               0x3fffffff,
           title: pushTitle.of(language),
-          body: foregroundPushBody(chat: chat, test: test, language: language),
+          body: message.data['type'] == 'student_rep_chat' ? pushLeadBody.of(language) : foregroundPushBody(chat: chat, test: test, language: language),
           notificationDetails: NotificationDetails(
             android: AndroidNotificationDetails(
                 chat ? 'student_messages' : 'student_updates',
@@ -336,7 +360,7 @@ class StudentPush {
                 icon: 'ic_stat_message'),
             iOS: foregroundBannerDetails,
           ),
-          payload: chat ? '/contact/chat' : update,
+          payload: route ?? update,
         );
       }));
       if (!_isIOS) {
@@ -356,16 +380,15 @@ class StudentPush {
   /// Opens what a tapped notification is about: the chat, or an update in the inbox.
   Future<void> _openTapped(Map<String, dynamic> data) async {
     if (_disposed) return;
-    if (isStudentChatPush(data)) return openChat();
+    final chat = chatPushRoute(data);
+    if (chat != null) return openChat(chat);
     final route = studentUpdateRoute(data);
     if (route != null) await openUpdate(route);
   }
 
   Future<void> _openInitialMessage() async {
     try {
-      final initial = await FirebaseMessaging.instance
-          .getInitialMessage()
-          .timeout(const Duration(seconds: 10));
+      final initial = await FirebaseMessaging.instance.getInitialMessage();
       if (initial == null || _disposed) return;
       await _openTapped(initial.data);
     } catch (_) {
@@ -446,7 +469,8 @@ class StudentPush {
   }
 
   Future<void> _openLocal(String? payload) async {
-    if (payload == '/contact/chat') return openChat();
+    final chat = localChatRoute(payload);
+    if (chat != null) return openChat(chat);
     if (payload == '/calendar') return openCalendar();
     // A call to prayer opens the portal's Prayer times (its adhan player and the day's times).
     if (payload == '/prayer') return openUpdate('/prayer');

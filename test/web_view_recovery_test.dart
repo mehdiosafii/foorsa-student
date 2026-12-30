@@ -141,7 +141,10 @@ void main() {
     expect(shell, contains('useOnRenderProcessGone: true'));
     expect(shell, contains('onRenderProcessGone: (controller, detail)'));
     // The event and creation callbacks receive different wrappers.
-    expect('identical(controller.platform, _controller?.platform)'.allMatches(shell), hasLength(2));
+    for (final callback in ['onWebContentProcessDidTerminate:', 'onRenderProcessGone:']) {
+      final handler = shell.split(callback).last.split('unawaited(_webViewDied(').first;
+      expect(handler, contains('if (!identical(controller.platform, _controller?.platform)) return;'));
+    }
     expect(shell, contains('onWebContentProcessDidTerminate: (controller)'));
     expect(shell, contains('key: ValueKey<int>(_webViewGeneration)'));
     expect(shell, contains('isLoadFailure('));

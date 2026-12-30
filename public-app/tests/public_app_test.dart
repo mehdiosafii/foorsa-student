@@ -31,8 +31,8 @@ void main() {
 
   test('push is never started, and the page is told so without an error', () async {
     final push = StudentPush(
-      openChat: () async {},
-      chatIsVisible: () async => false,
+      openChat: (_) async {},
+      chatIsVisible: (_) async => false,
       openUpdate: (_) async {},
       openCalendar: () async {},
     );
