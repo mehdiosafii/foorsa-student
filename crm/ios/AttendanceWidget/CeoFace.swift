@@ -21,6 +21,7 @@ struct CeoLook {
 enum CeoSize { case small, medium, large }
 
 /// `choice` wraps one of the four choices so that a touch picks it; a picture leaves it as it is.
+@available(iOS 16.0, *)
 struct CeoFace<Choice: View>: View {
   let figures: CeoFigures?
   let range: String
@@ -39,7 +40,13 @@ struct CeoFace<Choice: View>: View {
         switch size {
         case .small: small(figures, card)
         case .medium: medium(figures, card)
-        case .large: large(figures, card)
+        case .large:
+          // The largest widget of a small phone is 324 points high: one line of names, then one person fewer.
+          ViewThatFits(in: .vertical) {
+            large(figures, card, people: 6, lines: 2)
+            large(figures, card, people: 6, lines: 1)
+            large(figures, card, people: 5, lines: 1)
+          }
         }
       } else {
         VStack(alignment: .leading, spacing: 3) {
@@ -90,7 +97,7 @@ struct CeoFace<Choice: View>: View {
     }
   }
 
-  private func large(_ figures: CeoFigures, _ card: CeoFigures.Card) -> some View {
+  private func large(_ figures: CeoFigures, _ card: CeoFigures.Card, people: Int, lines: Int) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .top, spacing: 10) {
         head(figures, card, 34)
@@ -112,20 +119,21 @@ struct CeoFace<Choice: View>: View {
               Text(card.teams[i].value).monospacedDigit().foregroundColor(look.ink)
             }
             .font(.system(size: 13, weight: .semibold))
-            ForEach(shown(card.teams[i].people), id: \.self) { j in row(card.teams[i].people[j].label, card.teams[i].people[j].value, 11.5) }
+            ForEach(shown(card.teams[i].people, people), id: \.self) { j in row(card.teams[i].people[j].label, card.teams[i].people[j].value, 11.5) }
           }
           .frame(maxWidth: .infinity, alignment: .topLeading)
         }
       }
       .privacySensitive()
       gap
-      absent(card, card.absent.value, 2)
+      absent(card, lines == 1 ? card.absent.short : card.absent.value, lines)
     }
   }
 
-  /// Six people at most; of a larger team the last place is its slowest.
-  private func shown(_ people: [CeoFigures.Figure]) -> [Int] {
-    people.count <= 6 ? Array(people.indices) : Array(0..<5) + [people.lastIndex { $0.value != "–" } ?? 5].map { max($0, 5) }
+  /// Of a team with more people than there is room for, the last place is its slowest.
+  private func shown(_ people: [CeoFigures.Figure], _ most: Int) -> [Int] {
+    guard people.count > most else { return Array(people.indices) }
+    return Array(0..<(most - 1)) + [max(people.lastIndex { $0.value != "–" } ?? 0, most - 1)]
   }
 
   private func head(_ figures: CeoFigures, _ card: CeoFigures.Card, _ size: CGFloat) -> some View {
