@@ -1,5 +1,5 @@
 // Draws the CRM's home screen widgets to pictures, for a person to look at before a release (crm-testflight.yml).
-// swiftc crm/ios/AttendanceWidget/{AttendanceStore,WidgetFaces}.swift scripts/crm_widget_pictures.swift -o pictures
+// swiftc crm/ios/AttendanceWidget/{AttendanceStore,WidgetFaces,CeoStore,CeoFace}.swift scripts/crm_widget_pictures.swift -o pictures
 import AppKit
 import SwiftUI
 
@@ -70,13 +70,66 @@ struct Sheet: View {
   }
 }
 
+// The CEO's widget, with invented names and figures.
+func ceoFigures(_ pairs: [(String, String)]) -> [CeoFigures.Figure] { pairs.map { .init(label: $0.0, value: $0.1) } }
+let ceoDays = ["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09", "2027-01-10", "2027-01-11"]
+func ceoCard(_ range: String, _ title: String, _ days: String, _ leads: String, _ absent: String, _ short: String) -> CeoFigures.Card {
+  .init(range: range, title: title, days: days, leads: leads,
+        channels: ceoFigures([("WhatsApp", "1\u{202F}350"), ("Instagram", "260"), ("Facebook", "5"), ("Website", "10"), ("CSCA", "112"), ("Referrals", "3")]),
+        facts: ceoFigures([("Visits", "14"), ("Signed", "49"), ("App fees", "38"), ("Service fees", "12"), ("Uni fees", "21")]),
+        teams: [.init(label: "Sales reply", value: "1h 12", people: ceoFigures([("Sara E.", "1m"), ("Omar B.", "2m"), ("Lina T.", "3m"), ("Yassine O.", "1h 01"), ("Khadija M.", "2h 00"), ("Abdelhamid R.", "3h 00")])),
+                .init(label: "CS reply", value: "6m", people: ceoFigures([("Adam K.", "<1m"), ("Nora S.", "1m"), ("Yasmine D.", "4m"), ("Hamza A.", "9m"), ("Imane Z.", "12m"), ("Hiba F.", "–")]))],
+        absent: .init(label: "Absent", value: absent, short: short))
+}
+let ceoAnswer = CeoFigures(
+  asOf: 1799692200000,
+  bars: zip(ceoDays, [("M", 180), ("T", 210), ("W", 160), ("T", 230), ("F", 200), ("S", 120), ("S", 240), ("M", 90)]).map { .init(day: $0, label: $1.0, value: Double($1.1)) },
+  spans: [.init(from: ceoDays[6], to: ceoDays[6]), .init(from: ceoDays[0], to: ceoDays[6])],
+  cards: [ceoCard("yesterday", "Yesterday", "Sun 10 Jan", "428", "Omar B., Lina T. (leave), Hamza A. (leave)", "Omar B., Lina T. (leave) +1"),
+          ceoCard("7", "7 days", "4 – 10 Jan", "1\u{202F}740", "Abdelhamid R. 5d, Khadija M. 3d, Yassine O. 2d, Lina T. 1d, Omar B. 1d, Sara E. 1d", "Abdelhamid R. 5d, Khadija M. 3d +4")])
+
+struct CeoSheet: View {
+  /// The sizes of an iPhone's widgets; on a small one (`tight`) the words have the least room.
+  func pane(_ size: CeoSize, _ look: CeoLook, _ figures: CeoFigures?, _ range: String, _ message: String? = nil, picks: Bool = true, tight: Bool = false) -> some View {
+    let width: CGFloat = size == .small ? (tight ? 148 : 170) : (tight ? 321 : 364)
+    let height: CGFloat = size == .large ? (tight ? 324 : 382) : (tight ? 148 : 170)
+    return CeoFace(figures: figures, range: range, message: message, size: size, look: look, picks: picks, now: Date(timeIntervalSince1970: 1799693000)) { $1 }
+      .padding(16).frame(width: width, height: height)
+      .background(look.full ? AnyView(look.ground) : AnyView(LinearGradient(colors: [Color(red: 0.35, green: 0.42, blue: 0.6), Color(red: 0.55, green: 0.4, blue: 0.5)], startPoint: .top, endPoint: .bottom)))
+      .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+  }
+  func column(_ look: CeoLook) -> some View {
+    VStack(spacing: 14) {
+      pane(.large, look, ceoAnswer, "yesterday")
+      pane(.medium, look, ceoAnswer, "7")
+      HStack(spacing: 14) { pane(.small, look, ceoAnswer, "yesterday"); pane(.small, look, nil, "yesterday", "Open Foorsa CRM to sign in.") }
+      pane(.large, look, ceoAnswer, "7", picks: false, tight: true)
+      pane(.medium, look, ceoAnswer, "yesterday", tight: true)
+      pane(.small, look, ceoAnswer, "7", tight: true)
+    }
+  }
+  var body: some View {
+    HStack(alignment: .top, spacing: 30) {
+      column(CeoLook(dark: false))
+      column(CeoLook(dark: true))
+      column(CeoLook(dark: true, full: false))
+    }
+    .padding(24).background(Color(white: 0.6))
+  }
+}
+
 @main
 struct Pictures {
   @MainActor static func main() throws {
     let mark = NSImage(contentsOfFile: CommandLine.arguments[1]).map { Image(nsImage: $0) }
-    let renderer = ImageRenderer(content: Sheet(mark: mark))
-    renderer.scale = 1.5
-    guard let image = renderer.cgImage, let png = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8]) else { fatalError("nothing drawn") }
-    try png.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))
+    try write(Sheet(mark: mark), 1.5, CommandLine.arguments[2])
+    try write(CeoSheet(), 2, CommandLine.arguments[3])
+  }
+
+  @MainActor static func write<V: View>(_ sheet: V, _ scale: CGFloat, _ path: String) throws {
+    let renderer = ImageRenderer(content: sheet)
+    renderer.scale = scale
+    guard let image = renderer.cgImage, let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.85]) else { fatalError("nothing drawn") }
+    try jpeg.write(to: URL(fileURLWithPath: path))
   }
 }
