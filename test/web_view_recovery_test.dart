@@ -141,10 +141,30 @@ void main() {
     expect(shell, contains('useOnRenderProcessGone: true'));
     expect(shell, contains('onRenderProcessGone: (controller, detail)'));
     // The event and creation callbacks receive different wrappers.
-    for (final callback in ['onWebContentProcessDidTerminate:', 'onRenderProcessGone:']) {
-      final handler = shell.split(callback).last.split('unawaited(_webViewDied(').first;
-      expect(handler, contains('if (!identical(controller.platform, _controller?.platform)) return;'));
+    // Check each callback before its first state change. Load completion
+    // must check again when it resumes after awaiting a push navigation.
+    const guard = '!identical(controller.platform, _controller?.platform)) return;';
+    String handler(String name) {
+      final start = shell.indexOf('$name: (controller');
+      expect(start, greaterThanOrEqualTo(0), reason: name);
+      final end = RegExp(r'\n\s*on[A-Z]\w+:').firstMatch(shell.substring(start + 1));
+      expect(end, isNotNull, reason: name);
+      return shell.substring(start, start + 1 + end!.start);
     }
+
+    void guardedBefore(String body, String change) {
+      expect(body, contains(change));
+      expect(body.substring(0, body.indexOf(change)), contains(guard));
+    }
+
+    guardedBefore(handler('onWebContentProcessDidTerminate'), '_webViewDied(');
+    guardedBefore(handler('onRenderProcessGone'), '_webViewDied(');
+    guardedBefore(handler('onLoadStart'), '_stopReloadWatch(');
+    guardedBefore(handler('onReceivedError'), '_enterOffline(');
+    final stop = handler('onLoadStop');
+    guardedBefore(stop, '_stopReloadWatch(');
+    expect(stop, contains('await _openPushChat();'));
+    guardedBefore(stop.split('await _openPushChat();').last, '_loader.pageLoaded');
     expect(shell, contains('onWebContentProcessDidTerminate: (controller)'));
     expect(shell, contains('key: ValueKey<int>(_webViewGeneration)'));
     expect(shell, contains('isLoadFailure('));
