@@ -265,7 +265,49 @@ Android's scanner is a route of the app's own and its renderer keeps its
 priority (WebView's default policy is important, not waived when hidden), so
 nothing changed there but the words. When a page does go during a scan, on any
 build, the portal says so and opens that paper's chooser again
-(`src/portal/interruptedScan.ts` in foorsa-reward, driven by its
-`scripts/verify-interrupted-scan.mjs`), and leaves `Scan interrupted: …` on the
+(`src/portal/interruptedPick.ts` in foorsa-reward, driven by its
+`scripts/verify-interrupted-pick.mjs`), and leaves `Scan interrupted: …` on the
 board: with 1.2.45 on students' phones, that line and `Web view stopped while
 scanning` are the two to watch.
+
+## What was picked outlives the page (1.2.47)
+
+The owner, 24 Dec 2026: "about 10 crashes from the foorsa app, find out why and
+fix". One student's Android 17 phone had lost the page 31 times that day, 21 of
+them on Documents, and only four papers got through in two hours. Android's photo
+library, Files and camera app are other apps: ours is in the background behind
+them, where a phone short of memory closes the page that holds most. The app
+put the page back where it was, as it should, and said nothing was lost
+(`Web view reclaimed in the background`); but the photos the student had just
+chosen were the answer to a page that no longer existed.
+
+- **The page holds less while a picker is open** (foorsa-reward): it started
+  OpenCV the moment the photo library opened, 125 MB where it now holds 54.
+- **The app keeps what was chosen until a page has it** (`kept_files.dart`). The
+  portal gives each pick and each scan a tag of its own making, as the last
+  argument of `FoorsaShellPickFile` and `FoorsaShellScanDocument`, and notes it on
+  the phone. `FoorsaShellKeptFiles(tag, …)` then answers any page of the portal
+  that knows it: `look` (`open`, `ready`, `cancelled`, `none`), `take` one file by
+  its number, `scan`, `done`. So the page that takes the first one's place carries
+  on by itself: the review opens with the student's photos in it.
+- **Ten photos no longer cross at once.** With a tag the page is given the names,
+  and takes each file on its own; all at once they were 25 MB of text in the app
+  and again in the page. A portal that gives no tag is answered as before.
+- **The whole app may go, not only its page.** While a picker is open on Android
+  the pick is noted on the phone (`open-pick.json`: the tag, the kind, the page).
+  An app started again within fifteen minutes opens on that page, and takes what
+  was chosen from image_picker (`retrieveLostData`), which keeps it but not what
+  it was for. The Files app has no such memory: there the portal says that
+  nothing was added.
+- **Nothing stays.** One pick at a time, fifteen minutes at most, and the copies
+  the pickers make in the app's temporary folders are deleted once the page has
+  them (they used to stay until the phone cleared them). A scan's pages are kept
+  in memory only. The tag is the page's alone, and only the portal's own address
+  is answered.
+
+`test/kept_files_test.dart` pins it, the shell's own handlers included, with the
+page closed while the library is open. What only a phone can confirm: Android
+itself closing the page, and the whole app, behind its photo library
+(Developer options › Don't keep activities does the second at will). On the
+board, `Files lost: …` is a pick nobody got back: with 1.2.47 on students'
+phones only the Files app should still leave one.

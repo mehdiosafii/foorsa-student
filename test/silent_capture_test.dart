@@ -86,7 +86,7 @@ void main() {
 
   test('the Flutter camera, whose still the plugin cannot silence on an iPhone, opens only on Android', () {
     final shell = read('lib/src/shell_page.dart');
-    final guided = body(shell, 'Future<Map<String, dynamic>> _guidedScanForWeb(');
+    final guided = body(shell, 'Future<Map<String, dynamic>> _scan(');
     final iosBranch = body(guided, 'if (Platform.isIOS)');
     expect(iosBranch, contains("return {'error': guidedScanNoBackCamera};"));
     // The iPhone branch has answered before the Flutter camera is pushed.
@@ -99,10 +99,11 @@ void main() {
     // The bridge opens it for the guided scanner only on the scanner's own
     // "Camera app" answer (the portal's own camera picker is the other caller,
     // for builds older than the guided scanner).
-    final guided = body(shell, 'Future<Map<String, dynamic>> _guidedScanForWeb(');
+    final guided = body(shell, 'Future<Map<String, dynamic>> _scan(');
     final legacy = body(guided, 'if (result.useLegacyCamera)');
-    expect(legacy, contains("_pickForWeb('camera', false)"));
-    expect(RegExp(r"_pickForWeb\('camera'").allMatches(guided), hasLength(1));
+    expect(legacy, contains("_pick('camera', false, tag: tag)"));
+    expect(RegExp(r"_pick(ForWeb)?\('camera'").allMatches(shell), hasLength(1));
+    expect(RegExp(r'\b_scan\(').allMatches(shell), hasLength(2)); // its definition and the bridge's call
     final page = read('lib/src/guided_scanner/guided_scan_page.dart');
     // Answered in one place (beside its declaration).
     expect(RegExp(r'pop\(const GuidedScanResult\.fallback\(\)\)').allMatches(page), hasLength(1));

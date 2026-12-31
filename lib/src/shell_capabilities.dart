@@ -58,6 +58,10 @@ Map<String, Object> shellCapabilities({required bool isIOS, String? appVersion, 
       // (the portal's /me, a day on) is kept without being taken for a new sign-in, from 1.2.39
       // (69). Builds before cleared the session at each launch while quick sign-in was on.
       'session': 2,
+      // A pick or a scan given with a tag is kept until the page has it, so the
+      // page that takes the place of one the phone closed meanwhile can ask for
+      // it (kept_files.dart, FoorsaShellKeptFiles), from 1.2.47 (79).
+      'keptFiles': 1,
       // Which build a student runs, for Admin Portal › Student App (the board
       // read it from here, and no build said it until this one).
       if (appVersion != null && RegExp(r'^[0-9A-Za-z.+_-]{1,40}$').hasMatch(appVersion)) 'appVersion': appVersion,
