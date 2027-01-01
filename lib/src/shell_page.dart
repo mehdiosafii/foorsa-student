@@ -1385,8 +1385,8 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
             SafeArea(
               // The onboarding finds the sign-in's arrow through it.
               key: PortalHandover.instance.webViewArea,
-              // Chat owns its top inset through viewport-fit=cover and CSS
-              // env(safe-area-inset-top), including the translucent backdrop.
+              // Chat and the Student Rep tabs draw behind the status bar and
+              // place their controls below env(safe-area-inset-top).
               top: !_chatUnderStatusBar,
               bottom: false,
               child: !_bootWebView
