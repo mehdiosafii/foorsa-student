@@ -21,7 +21,7 @@ void main() {
     }
   });
 
-  test('the four Student Rep tabs keep the chat inset on iOS', () {
+  test('the Student Rep tabs keep the chat inset on iOS', () {
     for (final prefix in ['', '/portal']) {
       for (final path in [
         '/sales',
@@ -29,6 +29,7 @@ void main() {
         '/sales/planning',
         '/sales/leaderboard',
         '/sales/commissions',
+        '/sales/profile',
       ]) {
         final url = '$portal$prefix$path';
         expect(enabled(url), isTrue, reason: url);

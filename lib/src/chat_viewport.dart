@@ -1,6 +1,6 @@
 import 'trusted_portal.dart';
 
-/// Chat and the four Student Rep tabs draw the same translucent top edge and
+/// Chat and the Student Rep tabs draw the same translucent top edge and
 /// position their controls using the web view's top safe inset.
 const _underStatusBar = {
   '/contact/chat',
@@ -9,6 +9,7 @@ const _underStatusBar = {
   '/sales/planning',
   '/sales/leaderboard',
   '/sales/commissions',
+  '/sales/profile',
 };
 
 bool chatUsesStatusBarArea(Uri? uri, String baseUrl, {required bool isIOS}) {
