@@ -40,7 +40,8 @@ void main() {
     expect(enabled('$portal/contact/chat?client=lead'), isTrue);
   });
 
-  test('only Student Rep tab roots turn off native history swipes', () {
+  test('Student Rep tabs and live lead chats turn off WebKit history swipes',
+      () {
     for (final prefix in ['', '/portal']) {
       for (final path in [
         '/sales',
@@ -58,7 +59,16 @@ void main() {
       }
       for (final path in [
         '/contact/chat?client=lead',
+        '/contact/chat/?message=12&client=lead%201#latest',
+      ]) {
+        final url = '$portal$prefix$path';
+        expect(allowsHistorySwipe(Uri.parse(url), portal), isFalse,
+            reason: url);
+      }
+      for (final path in [
         '/contact/chat',
+        '/contact/chat?client=',
+        '/contact/chat?message=123',
         '/sales/guide',
         '/sales/planning/day',
         '/sales/profile/details',
@@ -70,6 +80,10 @@ void main() {
       }
     }
     expect(allowsHistorySwipe(Uri.parse('https://other.example/sales'), portal),
+        isTrue);
+    expect(
+        allowsHistorySwipe(
+            Uri.parse('https://other.example/contact/chat?client=1'), portal),
         isTrue);
   });
 

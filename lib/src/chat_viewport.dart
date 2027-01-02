@@ -23,7 +23,12 @@ bool chatUsesStatusBarArea(Uri? uri, String baseUrl, {required bool isIOS}) {
   return path == '/contact/chat' || _repTabs.contains(path);
 }
 
-/// A tab is a root even if the web view has older student pages in its
-/// history. Chat, Guide and other nested pages retain WebKit's own swipe.
-bool allowsHistorySwipe(Uri? uri, String baseUrl) =>
-    !_repTabs.contains(_portalPath(uri, baseUrl));
+/// The sales tabs are roots. A lead chat handles the edge drag itself,
+/// revealing the live inbox instead of WebKit's blank history snapshot.
+/// The student's own chat and other nested screens keep WebKit's gesture.
+bool allowsHistorySwipe(Uri? uri, String baseUrl) {
+  final path = _portalPath(uri, baseUrl);
+  if (_repTabs.contains(path)) return false;
+  return path != '/contact/chat' ||
+      (uri?.queryParameters['client'] ?? '').isEmpty;
+}
