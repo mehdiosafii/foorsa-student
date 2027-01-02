@@ -21,11 +21,36 @@ void main() {
     }
   });
 
-  test('leaving chat restores the native safe area', () {
+  test('the Student Rep tabs keep the chat inset on iOS', () {
+    for (final prefix in ['', '/portal']) {
+      for (final path in [
+        '/sales',
+        '/sales/leads',
+        '/sales/planning',
+        '/sales/leaderboard',
+        '/sales/commissions',
+        '/sales/profile',
+      ]) {
+        final url = '$portal$prefix$path';
+        expect(enabled(url), isTrue, reason: url);
+        expect(enabled('$url/?from=push#day'), isTrue, reason: url);
+        expect(enabled(url, isIOS: false), isFalse, reason: url);
+      }
+    }
+    expect(enabled('$portal/contact/chat?client=lead'), isTrue);
+  });
+
+  test('the guide and other screens keep the native safe area', () {
     for (final path in [
       '/',
       '/contact',
       '/documents',
+      '/sales/guide',
+      '/portal/sales/guide',
+      '/sales/leaderboard/other',
+      '/portal/sales-other',
+      '/portal/portal/sales',
+      '/other/sales',
       '/contact/chat/search'
     ]) {
       expect(enabled('$portal$path'), isFalse, reason: path);
@@ -41,6 +66,8 @@ void main() {
       'https://student.foorsa.ma:8443'
     ]) {
       expect(enabled('$origin/contact/chat'), isFalse);
+      expect(enabled('$origin/sales'), isFalse);
+      expect(enabled('$origin/portal/sales/planning'), isFalse);
     }
   });
 }
