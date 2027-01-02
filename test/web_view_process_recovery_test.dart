@@ -107,8 +107,7 @@ class _WebKit {
 }
 
 void main() {
-  testWidgets(
-      'iOS switches history gestures only at tab boundaries, without reloading',
+  testWidgets('iOS leaves the lead chat drag to the portal without reloading',
       (tester) async {
     final web = _WebKit(tester);
     await web.start();
@@ -129,6 +128,10 @@ void main() {
     await visit('/contact/chat?client=123');
     await visit('/sales');
     await visit('/documents');
+    expect(web.changes.map((s) => s['allowsBackForwardNavigationGestures']),
+        [false, true, false, true]);
+    await visit('/portal/contact/chat?client=123', 'onLoadStart');
+    await visit('/portal/contact/chat?message=123');
     expect(web.changes.map((s) => s['allowsBackForwardNavigationGestures']),
         [false, true, false, true, false, true]);
     for (final settings in web.changes) {
