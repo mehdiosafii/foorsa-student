@@ -20,7 +20,7 @@ struct CeoLook {
 
 enum CeoSize { case small, medium, large }
 
-/// `choice` wraps one of the four choices so that a touch picks it; a picture leaves it as it is.
+/// `choice` wraps one of the five choices so that a touch picks it; a picture leaves it as it is.
 @available(iOS 16.0, *)
 struct CeoFace<Choice: View>: View {
   let figures: CeoFigures?
@@ -36,7 +36,9 @@ struct CeoFace<Choice: View>: View {
 
   var body: some View {
     Group {
-      if let figures = figures, let card = figures.card(range) {
+      if range == CeoRange.months, let figures = figures, let months = figures.months {
+        recap(figures, months)
+      } else if let figures = figures, let card = figures.card(range) {
         switch size {
         case .small: small(figures, card)
         case .medium: medium(figures, card)
@@ -59,17 +61,91 @@ struct CeoFace<Choice: View>: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 
+  /// The last months side by side: the students recruited, by March, September and old, then everything else there is room for.
+  @ViewBuilder private func recap(_ figures: CeoFigures, _ months: CeoFigures.Months) -> some View {
+    switch size {
+    case .small:
+      VStack(alignment: .leading, spacing: 0) {
+        pill("Months", fixed: "Monthly recap")
+        Spacer(minLength: 3)
+        table(months, Array(months.rows.prefix(5)), last: 2, width: 34, size: 11.5)
+      }
+    case .medium:
+      ViewThatFits(in: .vertical) {
+        short(months, 12.5)
+        short(months, 11.5)
+        short(months, 10.5)
+      }
+    case .large:
+      ViewThatFits(in: .vertical) {
+        whole(figures, months, months.rows, 12.5)
+        whole(figures, months, months.rows, 11.5)
+        // On a small phone, without the leads' own channels.
+        whole(figures, months, months.rows.indices.filter { $0 < 5 || months.rows[$0].part != true }.map { months.rows[$0] }, 11)
+      }
+    }
+  }
+
+  private func short(_ months: CeoFigures.Months, _ size: CGFloat) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      choices("Monthly recap", 23)
+      Spacer(minLength: 3)
+      table(months, Array(months.rows.prefix(5)), last: 4, width: 50, size: size)
+    }
+  }
+
+  private func whole(_ figures: CeoFigures, _ months: CeoFigures.Months, _ rows: [CeoFigures.MonthRow], _ size: CGFloat) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text("Monthly recap").font(.system(size: 20, weight: .bold)).tracking(-0.4).foregroundColor(look.ink)
+      Text("\(months.title) · \(stamp(figures))").font(.system(size: 11)).foregroundColor(look.soft)
+      Spacer(minLength: 5)
+      choices("Monthly recap", 27)
+      Spacer(minLength: 5)
+      table(months, rows, last: 4, width: 50, size: size)
+    }
+  }
+
+  private func table(_ months: CeoFigures.Months, _ rows: [CeoFigures.MonthRow], last: Int, width: CGFloat, size: CGFloat) -> some View {
+    VStack(spacing: 0) {
+      HStack(spacing: 0) {
+        Spacer(minLength: 0)
+        ForEach(Array(months.labels.suffix(last).enumerated()), id: \.offset) { month in Text(month.element).frame(width: width, alignment: .trailing) }
+      }
+      .font(.system(size: size - 1.5, weight: .medium)).foregroundColor(look.soft).padding(.bottom, 1)
+      ForEach(rows.indices, id: \.self) { i in
+        let row = rows[i], part = row.part == true
+        // A line after the parts of a total.
+        if i > 0, !part, rows[i - 1].part == true || rows[i - 1].strong == true { Rectangle().fill(look.line).frame(height: 0.5).padding(.vertical, 1.5) }
+        HStack(spacing: 0) {
+          Text(row.label).fontWeight(row.strong == true ? .semibold : .regular).foregroundColor(row.strong == true ? look.ink : look.soft)
+            .padding(.leading, part ? 8 : 0).frame(maxWidth: .infinity, alignment: .leading)
+          ForEach(Array(row.values.suffix(last).enumerated()), id: \.offset) { month in
+            Text(month.element).fontWeight(row.strong == true ? .semibold : .medium).monospacedDigit().foregroundColor(look.ink).frame(width: width, alignment: .trailing)
+          }
+        }
+        .font(.system(size: size))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(row.label): " + zip(months.labels, row.values).suffix(last).map { "\($0) \($1)" }.joined(separator: ", "))
+      }
+    }
+  }
+
+  /// The small widget's one button: a touch goes to the next choice.
+  @ViewBuilder private func pill(_ words: String, fixed: String) -> some View {
+    if picks {
+      choice(next, AnyView(HStack(spacing: 4) {
+        Text(words).font(.system(size: 12, weight: .semibold))
+        Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .bold))
+      }
+      .foregroundColor(look.ink).padding(.horizontal, 9).frame(height: 24).background(Capsule().fill(look.fill))))
+    } else {
+      Text(fixed).font(.system(size: 12, weight: .semibold)).foregroundColor(look.ink)
+    }
+  }
+
   private func small(_ figures: CeoFigures, _ card: CeoFigures.Card) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      if picks {
-        choice(next, AnyView(HStack(spacing: 4) {
-          Text(card.title).font(.system(size: 12, weight: .semibold))
-          Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .bold))
-        }
-        .foregroundColor(look.ink).padding(.horizontal, 9).frame(height: 24).background(Capsule().fill(look.fill))))
-      } else {
-        Text(card.days).font(.system(size: 12, weight: .semibold)).foregroundColor(look.ink)
-      }
+      pill(card.title, fixed: card.days)
       Spacer(minLength: 2)
       Text(card.leads).font(.system(size: 34, weight: .bold).monospacedDigit()).tracking(-1).foregroundColor(look.ink)
       Text("leads · \(stamp(figures))").font(.system(size: 11)).foregroundColor(look.soft)
@@ -86,7 +162,7 @@ struct CeoFace<Choice: View>: View {
         Bars(bars: figures.bars, lit: figures.lit(range), look: look).frame(width: 92, height: 44)
       }
       Spacer(minLength: 5)
-      choices(card, 23)
+      choices(card.title, 23)
       Spacer(minLength: 5)
       HStack(alignment: .top, spacing: 4) {
         ForEach(card.teams.indices, id: \.self) { i in cell(card.teams[i].label, card.teams[i].value) }
@@ -104,7 +180,7 @@ struct CeoFace<Choice: View>: View {
         Bars(bars: figures.bars, lit: figures.lit(range), look: look).frame(width: 104, height: 50)
       }
       Spacer(minLength: 6)
-      choices(card, 27)
+      choices(card.title, 27)
       Spacer(minLength: 8)
       HStack(alignment: .top, spacing: 4) { ForEach(card.channels.indices, id: \.self) { i in cell(card.channels[i].label, card.channels[i].value) } }
       gap
@@ -147,18 +223,18 @@ struct CeoFace<Choice: View>: View {
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  @ViewBuilder private func choices(_ card: CeoFigures.Card, _ height: CGFloat) -> some View {
+  @ViewBuilder private func choices(_ title: String, _ height: CGFloat) -> some View {
     if picks {
-      HStack(spacing: 4) {
+      HStack(spacing: 3) {
         ForEach(CeoRange.all.indices, id: \.self) { i in
           let on = CeoRange.all[i].0 == range
           choice(CeoRange.all[i].0, AnyView(
-            Text(CeoRange.all[i].1).font(.system(size: 12, weight: .semibold)).foregroundColor(on ? look.onWords : look.ink)
-              .frame(maxWidth: .infinity).frame(height: height).background(Capsule().fill(on ? look.on : look.fill))))
+            Text(CeoRange.all[i].1).font(.system(size: 11.5, weight: .semibold)).foregroundColor(on ? look.onWords : look.ink)
+              .padding(.horizontal, 3).frame(maxWidth: .infinity).frame(height: height).background(Capsule().fill(on ? look.on : look.fill))))
         }
       }
     } else {
-      Text(card.title).font(.system(size: 12, weight: .semibold)).foregroundColor(look.ink)
+      Text(title).font(.system(size: 12, weight: .semibold)).foregroundColor(look.ink)
         .frame(maxWidth: .infinity).frame(height: height).background(Capsule().fill(look.fill))
     }
   }

@@ -86,7 +86,19 @@ let ceoAnswer = CeoFigures(
   bars: zip(ceoDays, [("M", 180), ("T", 210), ("W", 160), ("T", 230), ("F", 200), ("S", 120), ("S", 240), ("M", 90)]).map { .init(day: $0, label: $1.0, value: Double($1.1)) },
   spans: [.init(from: ceoDays[6], to: ceoDays[6]), .init(from: ceoDays[0], to: ceoDays[6])],
   cards: [ceoCard("yesterday", "Yesterday", "Sun 10 Jan", "428", "Omar B., Lina T. (leave), Hamza A. (leave)", "Omar B., Lina T. (leave) +1"),
-          ceoCard("7", "7 days", "4 – 10 Jan", "1\u{202F}740", "Abdelhamid R. 5d, Khadija M. 3d, Yassine O. 2d, Lina T. 1d, Omar B. 1d, Sara E. 1d", "Abdelhamid R. 5d, Khadija M. 3d +4")])
+          ceoCard("7", "7 days", "4 – 10 Jan", "1\u{202F}740", "Abdelhamid R. 5d, Khadija M. 3d, Yassine O. 2d, Lina T. 1d, Omar B. 1d, Sara E. 1d", "Abdelhamid R. 5d, Khadija M. 3d +4")],
+  months: CeoFigures.Months(
+        title: "Oct 2026 – Jan 2027", labels: ["Oct", "Nov", "Dec", "Jan"],
+        rows: [
+          CeoFigures.MonthRow(label: "Recruited", values: ["40", "52", "90", "12"], strong: true),
+          CeoFigures.MonthRow(label: "March", values: ["6", "9", "14", "2"], part: true), CeoFigures.MonthRow(label: "September", values: ["30", "35", "50", "7"], part: true),
+          CeoFigures.MonthRow(label: "Old", values: ["4", "8", "26", "3"], part: true),
+          CeoFigures.MonthRow(label: "Leads", values: ["14\u{202F}333", "11\u{202F}359", "11\u{202F}898", "1\u{202F}446"], strong: true),
+          CeoFigures.MonthRow(label: "WhatsApp", values: ["3 000", "3 400", "3 900", "1 200"], part: true), CeoFigures.MonthRow(label: "Instagram", values: ["1 500", "1 600", "1 700", "500"], part: true),
+          CeoFigures.MonthRow(label: "Visits", values: ["60", "45", "70", "20"]), CeoFigures.MonthRow(label: "Signed", values: ["42", "55", "88", "15"]), CeoFigures.MonthRow(label: "App fees", values: ["40", "52", "90", "12"]),
+          CeoFigures.MonthRow(label: "Service fees", values: ["20", "14", "18", "3"]), CeoFigures.MonthRow(label: "Uni fees", values: ["30", "13", "22", "1"]),
+          CeoFigures.MonthRow(label: "Sales reply", values: ["–", "–", "37m", "21m"]), CeoFigures.MonthRow(label: "CS reply", values: ["–", "–", "7m", "5m"]),
+        ]))
 
 struct CeoSheet: View {
   /// The sizes of an iPhone's widgets; on a small one (`tight`) the words have the least room.
@@ -108,11 +120,23 @@ struct CeoSheet: View {
       pane(.small, look, ceoAnswer, "7", tight: true)
     }
   }
+  func months(_ look: CeoLook) -> some View {
+    VStack(spacing: 14) {
+      pane(.large, look, ceoAnswer, "months")
+      pane(.medium, look, ceoAnswer, "months")
+      HStack(spacing: 14) { pane(.small, look, ceoAnswer, "months"); pane(.small, look, ceoAnswer, "months", tight: true) }
+      pane(.large, look, ceoAnswer, "months", tight: true)
+      pane(.medium, look, ceoAnswer, "months", tight: true)
+    }
+  }
   var body: some View {
     HStack(alignment: .top, spacing: 30) {
       column(CeoLook(dark: false))
       column(CeoLook(dark: true))
       column(CeoLook(dark: true, full: false))
+      months(CeoLook(dark: false))
+      months(CeoLook(dark: true))
+      months(CeoLook(dark: true, full: false))
     }
     .padding(24).background(Color(white: 0.6))
   }

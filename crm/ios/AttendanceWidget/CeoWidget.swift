@@ -11,17 +11,17 @@ struct CeoWidget: Widget {
       CeoFrame(entry: entry)
     }
     .configurationDisplayName("Foorsa CRM Pulse")
-    .description("Leads, visits, fees, reply times and absences on the days you choose. For the CEO’s account.")
+    .description("Leads, visits, fees, reply times and absences on the days you choose, and a monthly recap. For the CEO’s account.")
     .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
   }
 }
 
 @available(iOS 17.0, *)
 enum CeoDates: String, AppEnum {
-  case onWidget, today, yesterday, week, month, custom
+  case onWidget, today, yesterday, week, month, months, custom
   static let typeDisplayRepresentation: TypeDisplayRepresentation = "Dates"
   static let caseDisplayRepresentations: [CeoDates: DisplayRepresentation] = [
-    .onWidget: "Choose on the widget", .today: "Today", .yesterday: "Yesterday", .week: "Last 7 days", .month: "Last 30 days", .custom: "My own dates",
+    .onWidget: "Choose on the widget", .today: "Today", .yesterday: "Yesterday", .week: "Last 7 days", .month: "Last 30 days", .months: "Monthly recap", .custom: "My own dates",
   ]
   /// The card it always shows; nil when it is picked on the widget.
   var range: String? {
@@ -31,6 +31,7 @@ enum CeoDates: String, AppEnum {
     case .yesterday: return "yesterday"
     case .week: return "7"
     case .month: return "30"
+    case .months: return CeoRange.months
     case .custom: return "custom"
     }
   }
@@ -81,7 +82,7 @@ struct CeoOptions: WidgetConfigurationIntent {
   }
 }
 
-/// A touch on one of the four choices. The widget is drawn again as this ends.
+/// A touch on one of the five choices. The widget is drawn again as this ends.
 @available(iOS 17.0, *)
 struct CeoPick: AppIntent {
   static let title: LocalizedStringResource = "Choose the days"
@@ -182,6 +183,18 @@ extension CeoFigures {
     return CeoFigures(
       asOf: Date().timeIntervalSince1970 * 1000,
       bars: zip(days, [("M", 180), ("T", 210), ("W", 160), ("T", 230), ("F", 200), ("S", 120), ("S", 240), ("M", 90)]).map { Bar(day: $0, label: $1.0, value: Double($1.1)) },
-      spans: [Span(from: days[6], to: days[6])], cards: [card])
+      spans: [Span(from: days[6], to: days[6])], cards: [card],
+      months: Months(
+        title: "Oct 2026 – Jan 2027", labels: ["Oct", "Nov", "Dec", "Jan"],
+        rows: [
+          MonthRow(label: "Recruited", values: ["40", "52", "90", "12"], strong: true),
+          MonthRow(label: "March", values: ["6", "9", "14", "2"], part: true), MonthRow(label: "September", values: ["30", "35", "50", "7"], part: true),
+          MonthRow(label: "Old", values: ["4", "8", "26", "3"], part: true),
+          MonthRow(label: "Leads", values: ["5 100", "5 600", "6 200", "1 900"], strong: true),
+          MonthRow(label: "WhatsApp", values: ["3 000", "3 400", "3 900", "1 200"], part: true), MonthRow(label: "Instagram", values: ["1 500", "1 600", "1 700", "500"], part: true),
+          MonthRow(label: "Visits", values: ["60", "45", "70", "20"]), MonthRow(label: "Signed", values: ["42", "55", "88", "15"]), MonthRow(label: "App fees", values: ["40", "52", "90", "12"]),
+          MonthRow(label: "Service fees", values: ["20", "14", "18", "3"]), MonthRow(label: "Uni fees", values: ["30", "13", "22", "1"]),
+          MonthRow(label: "Sales reply", values: ["–", "–", "37m", "21m"]), MonthRow(label: "CS reply", values: ["–", "–", "7m", "5m"]),
+        ]))
   }()
 }

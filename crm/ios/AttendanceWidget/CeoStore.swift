@@ -37,11 +37,26 @@ struct CeoFigures: Codable {
     let from: String
     let to: String
   }
+  /// One line of the monthly recap, a value for each month.
+  struct MonthRow: Codable {
+    let label: String
+    let values: [String]
+    /// A total, and a part of the total above it.
+    var strong: Bool? = nil
+    var part: Bool? = nil
+  }
+  struct Months: Codable {
+    let title: String
+    /// The last months, the one still running last.
+    let labels: [String]
+    let rows: [MonthRow]
+  }
 
   let asOf: Double
   let bars: [Bar]
   let spans: [Span]
   let cards: [Card]
+  var months: Months? = nil
 
   var counted: Date { Date(timeIntervalSince1970: asOf / 1000) }
 
@@ -55,9 +70,11 @@ struct CeoFigures: Codable {
   }
 }
 
-/// The four choices on the widget itself; his own dates are chosen in Edit Widget.
+/// The five choices on the widget itself; his own dates are chosen in Edit Widget.
 enum CeoRange {
-  static let all = [("today", "Today"), ("yesterday", "Yesterday"), ("7", "7 days"), ("30", "30 days")]
+  /// The recap of the last months, which is a table and not a card.
+  static let months = "months"
+  static let all = [("today", "Today"), ("yesterday", "Yesterday"), ("7", "7 days"), ("30", "30 days"), (months, "Months")]
   static let first = "yesterday"
 }
 
@@ -87,7 +104,7 @@ enum CeoStore {
     UserDefaults.standard.set(Date(), forKey: chosen + "-at")
   }
 
-  /// Every answer holds the four cards, so a touch on another one draws it at once from an answer of the last half hour.
+  /// Every answer holds the four cards and the months, so a touch on another one draws it at once from an answer of the last half hour.
   static func justPicked(_ now: Date = Date()) -> CeoFigures? {
     guard let at = UserDefaults.standard.object(forKey: chosen + "-at") as? Date, abs(now.timeIntervalSince(at)) < 10,
           let key = AttendanceDay.stored()?.key, let figures = kept("", key: key),
