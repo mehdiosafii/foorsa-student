@@ -15,6 +15,11 @@ String? _portalPath(Uri? uri, String baseUrl) {
   return path.startsWith('/portal/') ? path.substring('/portal'.length) : path;
 }
 
+/// Keep a pull at either end of a sales tab from dragging the entire
+/// WKWebView away from the status bar. Nested lists keep their own scrolling.
+bool pinsRepViewport(Uri? uri, String baseUrl) =>
+    _repTabs.contains(_portalPath(uri, baseUrl));
+
 /// Chat and the Student Rep tabs draw the same translucent top edge and
 /// position their controls using the web view's top safe inset.
 bool chatUsesStatusBarArea(Uri? uri, String baseUrl, {required bool isIOS}) {

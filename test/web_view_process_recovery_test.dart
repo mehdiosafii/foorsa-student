@@ -125,15 +125,21 @@ void main() {
     await visit('/sales/guide');
     await visit('/sales/profile');
     await visit('/sales');
+    expect(web.changes.map((s) => s['allowsBackForwardNavigationGestures']),
+        [false, true, false]);
+    expect(web.changes.map((s) => s['disallowOverScroll']), [true, false, true]);
     await visit('/contact/chat?client=123');
     await visit('/sales');
     await visit('/documents');
     expect(web.changes.map((s) => s['allowsBackForwardNavigationGestures']),
-        [false, true, false, true]);
+        [false, true, false, false, false, true]);
+    expect(web.changes.map((s) => s['disallowOverScroll']),
+        [true, false, true, false, true, false]);
     await visit('/portal/contact/chat?client=123', 'onLoadStart');
     await visit('/portal/contact/chat?message=123');
     expect(web.changes.map((s) => s['allowsBackForwardNavigationGestures']),
-        [false, true, false, true, false, true]);
+        [false, true, false, false, false, true, false, true]);
+    expect(web.changes.skip(6).map((s) => s['disallowOverScroll']), [false, false]);
     for (final settings in web.changes) {
       expect(settings['allowsInlineMediaPlayback'], isTrue);
       expect(settings['disableInputAccessoryView'], isTrue);

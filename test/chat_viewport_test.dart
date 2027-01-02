@@ -32,12 +32,27 @@ void main() {
         '/sales/profile',
       ]) {
         final url = '$portal$prefix$path';
+        expect(pinsRepViewport(Uri.parse('$url/?from=push#day'), portal), isTrue);
         expect(enabled(url), isTrue, reason: url);
         expect(enabled('$url/?from=push#day'), isTrue, reason: url);
         expect(enabled(url, isIOS: false), isFalse, reason: url);
       }
     }
     expect(enabled('$portal/contact/chat?client=lead'), isTrue);
+  });
+
+  test('only the sales tabs suppress the outer iPhone bounce', () {
+    for (final url in [
+      '$portal/',
+      '$portal/sales/guide',
+      '$portal/sales/planning/day',
+      '$portal/portal/contact/chat?client=lead',
+      '$portal/contact/chat',
+      'https://other.example/sales'
+    ]) {
+      expect(pinsRepViewport(Uri.parse(url), portal), isFalse, reason: url);
+    }
+    expect(pinsRepViewport(null, portal), isFalse);
   });
 
   test('Student Rep tabs and live lead chats turn off WebKit history swipes',

@@ -504,7 +504,10 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
 
   void _updateChatViewport(Uri? url) {
     if (url != null && _swipes != null) {
-      unawaited(_swipes!.allow(allowsHistorySwipe(url, AppConfig.baseUrl)));
+      unawaited(_swipes!.allow(
+        allowsHistorySwipe(url, AppConfig.baseUrl),
+        pinned: pinsRepViewport(url, AppConfig.baseUrl),
+      ));
     }
     final enabled = chatUsesStatusBarArea(
       url, AppConfig.baseUrl, isIOS: Platform.isIOS,
@@ -1390,6 +1393,8 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
       allowsInlineMediaPlayback: true,
       allowsBackForwardNavigationGestures: defaultTargetPlatform != TargetPlatform.iOS ||
           allowsHistorySwipe(page, AppConfig.baseUrl),
+      disallowOverScroll: defaultTargetPlatform == TargetPlatform.iOS &&
+          pinsRepViewport(page, AppConfig.baseUrl),
       applicationNameForUserAgent: AppConfig.userAgentProduct,
       transparentBackground: true,
       // Android: drawn by the GPU straight into the window, with
