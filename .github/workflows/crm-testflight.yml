@@ -126,12 +126,14 @@ jobs:
       - run: |
           set -euo pipefail
           widget=crm/ios/AttendanceWidget
-          xcrun swiftc -parse-as-library "$widget/AttendanceStore.swift" "$widget/WidgetFaces.swift" scripts/crm_widget_pictures.swift -o "$RUNNER_TEMP/pictures"
-          "$RUNNER_TEMP/pictures" "$widget/foorsa_mark.png" widgets.jpg
+          xcrun swiftc -parse-as-library "$widget/AttendanceStore.swift" "$widget/WidgetFaces.swift" "$widget/CeoStore.swift" "$widget/CeoFace.swift" scripts/crm_widget_pictures.swift -o "$RUNNER_TEMP/pictures"
+          "$RUNNER_TEMP/pictures" "$widget/foorsa_mark.png" widgets.jpg ceo-widget.jpg
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: crm-widget-pictures
-          path: widgets.jpg
+          path: |
+            widgets.jpg
+            ceo-widget.jpg
           if-no-files-found: error
           retention-days: 14
 

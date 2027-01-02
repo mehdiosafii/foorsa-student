@@ -56,6 +56,11 @@ iPhone touch fix (`lib/src/web_view_touch.dart`, a copy of the student app's: ch
     screen. On the iPhone that is not a public way: fine for TestFlight, to be removed before any App Store release.
   - On the iPhone the app and the widget share a keychain group, not an App Group, which only Apple's website can create.
     The widget is signed with its own entitlements (`scripts/sign_archive_entitlements.sh`).
+- **The CEO's widget, Foorsa CRM Pulse** (1.0.18; iPhone, iOS 17 or later; `CeoWidget.swift`, `CeoFace.swift`, `CeoStore.swift`): leads by channel, visits,
+  signed, fees, reply times and absences on today, yesterday, 7 or 30 days, picked on the widget, or dates of his own in Edit Widget; and a recap of the last four months
+  (Months), with the students recruited for March, for September and the old ones. The phone reads
+  `/api/ceo-widget` by itself about every half hour, with the same key as the attendance widget. The CRM answers his account alone; on anybody
+  else's phone it says so and keeps nothing. White, black or the phone's own glass: no Foorsa navy (the owner). Its words come from `shared/ceoWidget.ts` in foorsa-reward.
 - Offline and crashed-web-view screens recover by themselves.
 
 ## Releases

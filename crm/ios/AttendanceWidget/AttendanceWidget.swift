@@ -7,6 +7,7 @@ struct FoorsaWidgets: WidgetBundle {
     AttendanceWidget()
     AchievementsWidget()
     InboxWidget()
+    if #available(iOS 17.0, *) { CeoWidget() }
   }
 }
 
