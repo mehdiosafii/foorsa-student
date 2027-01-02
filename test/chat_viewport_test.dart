@@ -40,6 +40,39 @@ void main() {
     expect(enabled('$portal/contact/chat?client=lead'), isTrue);
   });
 
+  test('only Student Rep tab roots turn off native history swipes', () {
+    for (final prefix in ['', '/portal']) {
+      for (final path in [
+        '/sales',
+        '/sales/leads',
+        '/sales/planning',
+        '/sales/leaderboard',
+        '/sales/commissions',
+        '/sales/profile',
+      ]) {
+        final url = '$portal$prefix$path';
+        expect(allowsHistorySwipe(Uri.parse(url), portal), isFalse,
+            reason: url);
+        expect(allowsHistorySwipe(Uri.parse('$url/?day=12#past'), portal),
+            isFalse);
+      }
+      for (final path in [
+        '/contact/chat?client=lead',
+        '/contact/chat',
+        '/sales/guide',
+        '/sales/planning/day',
+        '/sales/profile/details',
+        '/sales-other',
+        '/',
+      ]) {
+        final url = '$portal$prefix$path';
+        expect(allowsHistorySwipe(Uri.parse(url), portal), isTrue, reason: url);
+      }
+    }
+    expect(allowsHistorySwipe(Uri.parse('https://other.example/sales'), portal),
+        isTrue);
+  });
+
   test('the guide and other screens keep the native safe area', () {
     for (final path in [
       '/',

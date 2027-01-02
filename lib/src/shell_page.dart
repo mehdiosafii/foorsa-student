@@ -57,6 +57,7 @@ import 'crash_reports.dart';
 import 'web_back.dart';
 import 'web_view_composition.dart';
 import 'web_view_recovery.dart';
+import 'web_view_touch.dart';
 
 /// What the shell itself says around the portal, in the student's language.
 const _quickSignInNotSaved = Words(
@@ -499,7 +500,12 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   }
 
 
+  IOSHistorySwipes? _swipes;
+
   void _updateChatViewport(Uri? url) {
+    if (url != null && _swipes != null) {
+      unawaited(_swipes!.allow(allowsHistorySwipe(url, AppConfig.baseUrl)));
+    }
     final enabled = chatUsesStatusBarArea(
       url, AppConfig.baseUrl, isIOS: Platform.isIOS,
     );
@@ -1370,8 +1376,52 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  InAppWebViewSettings _portalSettings(Uri page) => InAppWebViewSettings(
+      // The portal is remote; no file:// page is ever loaded, and
+      // uploads come back as data URLs from the native picker.
+      allowFileAccess: false,
+      geolocationEnabled: true,
+      javaScriptEnabled: true,
+      javaScriptCanOpenWindowsAutomatically: true,
+      supportMultipleWindows: true,
+      useShouldOverrideUrlLoading: true,
+      useOnDownloadStart: true,
+      mediaPlaybackRequiresUserGesture: false,
+      allowsInlineMediaPlayback: true,
+      allowsBackForwardNavigationGestures: defaultTargetPlatform != TargetPlatform.iOS ||
+          allowsHistorySwipe(page, AppConfig.baseUrl),
+      applicationNameForUserAgent: AppConfig.userAgentProduct,
+      transparentBackground: true,
+      // Android: drawn by the GPU straight into the window, with
+      // no offscreen layer of its own in between
+      // (web_view_composition.dart).
+      hardwareAcceleration: webViewOffscreenLayer,
+      // Android: in the window, as always, except while the
+      // first-launch onboarding is drawn over it
+      // (web_view_composition.dart).
+      useHybridComposition: _webViewHybrid,
+      // Android only, and off: it rasterised every tile of the page
+      // in view and kept it, on top of what the page itself holds,
+      // in a web view a phone closes when it grows too large (after
+      // uploads, the owner, 1 Nov 2026: "the app still freezes").
+      // Chromium already rasters a margin round the view.
+      offscreenPreRaster: false,
+      // iOS draws its form toolbar (previous, next, done) above the
+      // keyboard in a web view. The portal's fields carry their own
+      // controls, and in the live chat the bar sat between the
+      // composer and the keyboard (the owner, 25 Oct 2026).
+      disableInputAccessoryView: true,
+      // Without it a render process killed for memory takes the
+      // whole Android app down (WebViewClient.onRenderProcessGone).
+      useOnRenderProcessGone: true,
+    );
+
   @override
   Widget build(BuildContext context) {
+    final initialPage = _pushOpen.pending == null
+        ? _recovery.pageToReload()
+        : Uri.parse(AppConfig.baseUrl).resolve(_pushOpen.pending!);
+    final settings = _portalSettings(initialPage);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -1417,50 +1467,14 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                   if (_languageScript() case final language?) language,
                 ]),
                 // The start page, or after a rebuild the page the student was on.
-                initialUrlRequest: URLRequest(url: WebUri((_pushOpen.pending == null
-                    ? _recovery.pageToReload()
-                    : Uri.parse(AppConfig.baseUrl).resolve(_pushOpen.pending!)).toString())),
-                initialSettings: InAppWebViewSettings(
-                  // The portal is remote; no file:// page is ever loaded, and
-                  // uploads come back as data URLs from the native picker.
-                  allowFileAccess: false,
-                  geolocationEnabled: true,
-                  javaScriptEnabled: true,
-                  javaScriptCanOpenWindowsAutomatically: true,
-                  supportMultipleWindows: true,
-                  useShouldOverrideUrlLoading: true,
-                  useOnDownloadStart: true,
-                  mediaPlaybackRequiresUserGesture: false,
-                  allowsInlineMediaPlayback: true,
-                  allowsBackForwardNavigationGestures: true,
-                  applicationNameForUserAgent: AppConfig.userAgentProduct,
-                  transparentBackground: true,
-                  // Android: drawn by the GPU straight into the window, with
-                  // no offscreen layer of its own in between
-                  // (web_view_composition.dart).
-                  hardwareAcceleration: webViewOffscreenLayer,
-                  // Android: in the window, as always, except while the
-                  // first-launch onboarding is drawn over it
-                  // (web_view_composition.dart).
-                  useHybridComposition: _webViewHybrid,
-                  // Android only, and off: it rasterised every tile of the page
-                  // in view and kept it, on top of what the page itself holds,
-                  // in a web view a phone closes when it grows too large (after
-                  // uploads, the owner, 1 Nov 2026: "the app still freezes").
-                  // Chromium already rasters a margin round the view.
-                  offscreenPreRaster: false,
-                  // iOS draws its form toolbar (previous, next, done) above the
-                  // keyboard in a web view. The portal's fields carry their own
-                  // controls, and in the live chat the bar sat between the
-                  // composer and the keyboard (the owner, 25 Oct 2026).
-                  disableInputAccessoryView: true,
-                  // Without it a render process killed for memory takes the
-                  // whole Android app down (WebViewClient.onRenderProcessGone).
-                  useOnRenderProcessGone: true,
-                ),
+                initialUrlRequest: URLRequest(url: WebUri(initialPage.toString())),
+                initialSettings: settings,
                 onWebViewCreated: (controller) {
                   _startWatch.created();
                   _controller = controller;
+                  if (defaultTargetPlatform == TargetPlatform.iOS) {
+                    _swipes = IOSHistorySwipes(controller.platform, settings);
+                  }
                   PortalHandover.instance.controller = controller;
                   // It is made, which is what holds the thread longest: the
                   // loader plays.
@@ -1645,6 +1659,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                   );
                 },
                 onUpdateVisitedHistory: (controller, url, isReload) {
+                  if (!mounted || !identical(controller.platform, _controller?.platform)) return;
                   // React Router navigation does not trigger onLoadStart.
                   _updateChatViewport(url);
                   _recovery.notePage(url, trusted: _isTrustedPortal(url));

@@ -18,10 +18,11 @@ class _WebKit {
   final WidgetTester tester;
   final views = <int>[];
   final reloads = <String>[];
+  final changes = <Map>[];
   bool rejectLoad = false;
   String channel(int id) => 'com.pichillilorenzo/flutter_inappwebview_$id';
 
-  Future<void> terminate() async {
+  Future<void> start() async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     useUnblockedWebViewTouches();
@@ -42,6 +43,10 @@ class _WebKit {
         views.add(id);
         messenger.setMockMethodCallHandler(MethodChannel(channel(id)),
             (call) async {
+          if (call.method == 'setSettings') {
+            changes.add(call.arguments['settings'] as Map);
+            return true;
+          }
           if (call.method == 'loadUrl') {
             reloads.add(call.arguments['urlRequest']['url'] as String);
             if (rejectLoad) throw PlatformException(code: 'disposed');
@@ -57,6 +62,10 @@ class _WebKit {
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump(const Duration(seconds: 2));
     expect(views, hasLength(1));
+  }
+
+  Future<void> terminate() async {
+    await start();
     await emit('onUpdateVisitedHistory', {'url': '$_page&token=test#test'});
     await emit('onWebContentProcessDidTerminate');
     expect(reloads, ['$_page']);
@@ -81,7 +90,8 @@ class _WebKit {
     await tester.pump();
   }
 
-  Future<void> finish({required int expectedViews, int expectedLoads = 1}) async {
+  Future<void> finish(
+      {required int expectedViews, int expectedLoads = 1}) async {
     await tester.pump();
     expect(views, hasLength(expectedViews));
     expect(reloads, List.filled(expectedLoads, '$_page'));
@@ -97,6 +107,39 @@ class _WebKit {
 }
 
 void main() {
+  testWidgets(
+      'iOS switches history gestures only at tab boundaries, without reloading',
+      (tester) async {
+    final web = _WebKit(tester);
+    await web.start();
+    Future<void> visit(String path,
+            [String event = 'onUpdateVisitedHistory']) =>
+        web.emit(event,
+            {'url': Uri.parse(AppConfig.baseUrl).resolve(path).toString()});
+
+    await visit('/sales', 'onLoadStart');
+    await visit('/sales');
+    await visit('/sales/planning');
+    await visit('/sales/leaderboard');
+    await visit('/sales/commissions');
+    await visit('/sales/profile');
+    await visit('/sales/guide');
+    await visit('/sales/profile');
+    await visit('/sales');
+    await visit('/contact/chat?client=123');
+    await visit('/sales');
+    await visit('/documents');
+    expect(web.changes.map((s) => s['allowsBackForwardNavigationGestures']),
+        [false, true, false, true, false, true]);
+    for (final settings in web.changes) {
+      expect(settings['allowsInlineMediaPlayback'], isTrue);
+      expect(settings['disableInputAccessoryView'], isTrue);
+      expect(
+          settings['applicationNameForUserAgent'], AppConfig.userAgentProduct);
+    }
+    await web.finish(expectedViews: 1, expectedLoads: 0);
+  });
+
   testWidgets(
       'an acknowledged reload with no navigation rebuilds the saved page once',
       (tester) async {

@@ -87,3 +87,29 @@ Widget unblockedWebView(Widget built) {
     gestureRecognizers: built.gestureRecognizers,
   );
 }
+
+/// WebKit exposes a single switch for both history gestures. Use the same
+/// settings as the existing view (including inferred plugin callbacks) so
+/// changing tabs never resets media, keyboard or navigation behaviour.
+class IOSHistorySwipes {
+  IOSHistorySwipes(this._controller, this._settings)
+      : _enabled = _settings.allowsBackForwardNavigationGestures;
+
+  final PlatformInAppWebViewController _controller;
+  final InAppWebViewSettings _settings;
+  bool? _enabled;
+
+  Future<void> allow(bool enabled) async {
+    if (enabled == _enabled) return;
+    _enabled = enabled;
+    // Issue changes in URL order without waiting on an asynchronous read.
+    try {
+      await _controller.setSettings(
+          settings: _settings.copy()
+            ..allowsBackForwardNavigationGestures = enabled);
+    } on PlatformException {
+      // A view may be going away. Retry on the next route notification.
+      if (_enabled == enabled) _enabled = null;
+    }
+  }
+}
